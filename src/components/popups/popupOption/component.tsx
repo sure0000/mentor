@@ -27,6 +27,8 @@ import {
 import { createHighlight } from "../../../utils/reader/noteUtil";
 import { captureQuoteAnchor } from "../../../utils/reader/quoteMark";
 import { Tooltip } from "react-tooltip";
+import { isElectron } from "react-device-detect";
+import { requestExplain } from "../../../utils/aiReading/guideNav";
 import { useAppStore } from "../../../store/useAppStore";
 
 export interface PopupOptionProps {
@@ -170,6 +172,14 @@ const PopupOption = (props: PopupOptionProps) => {
     handleOpenMenu(true);
   };
 
+  // AI 伴读 v2：「没看懂」分层解释，在书页右侧浮动显示，不占用问书面板
+  const handleExplain = () => {
+    const text = getSelection(currentBook);
+    if (!text) return;
+    requestExplain({ text, docIndex: props.chapterDocIndex });
+    handleOpenMenu(false);
+  };
+
   const handleOpenPopupOptionDialog = () => {
     handleOpenMenu(false);
     handlePopupOptionDialog(true);
@@ -207,6 +217,9 @@ const PopupOption = (props: PopupOptionProps) => {
       case "assistant":
         handleAssistant();
         break;
+      case "explain":
+        handleExplain();
+        break;
       default:
         break;
     }
@@ -217,6 +230,8 @@ const PopupOption = (props: PopupOptionProps) => {
       if (isFixedLayout && (item === "note" || item === "highlight")) {
         return false;
       }
+      // 依赖全书索引与本地 AI 调用，仅桌面端
+      if (item === "explain" && !isElectron) return false;
       return true;
     });
     return (

@@ -405,6 +405,16 @@ export const setMarksRenderScope = (scope: MarksRenderScope) => {
   notifyMarksChanged("");
 };
 
+/** 精读模式：淡化例子、铺垫等枝叶段落（v2 阶段 B，默认关闭） */
+export const FOCUS_MODE_KEY = "aiReadingFocusMode";
+
+export const isFocusMode = () => ConfigService.getReaderConfig(FOCUS_MODE_KEY) === "yes";
+
+export const setFocusMode = (on: boolean) => {
+  ConfigService.setReaderConfig(FOCUS_MODE_KEY, on ? "yes" : "no");
+  notifyMarksChanged("");
+};
+
 /** 「只标注本章」时，面板里选中的章节（模块内状态） */
 let focusedDocIndex = -1;
 export const getFocusedDocIndex = () => focusedDocIndex;

@@ -8,12 +8,21 @@ import { MAX_CHAPTER_CHARS, hashText, normalizeForMatch } from "./chapterPoints"
 
 export const READING_MARKS_VERSION = 2;
 
-/** term = 术语；idea = 核心观点 */
-export type AnnotationKind = "term" | "idea";
-export const ANNOTATION_KINDS: AnnotationKind[] = ["idea", "term"];
+/** term = 术语；idea = 核心观点；hard = 难点（v2 新增，旧缓存中没有） */
+export type AnnotationKind = "term" | "idea" | "hard";
+export const ANNOTATION_KINDS: AnnotationKind[] = ["idea", "hard", "term"];
 
 /** 每章最多保留的条数（模型偶尔会标太多） */
-const MAX_PER_KIND: Record<AnnotationKind, number> = { term: 15, idea: 8 };
+const MAX_PER_KIND: Record<AnnotationKind, number> = { term: 15, idea: 8, hard: 5 };
+
+/**
+ * 段落在论证中的角色（v2 新增，精读模式用）：
+ * claim = 主张；reason = 理由 / 推理；evidence = 证据、例子、案例；setup = 铺垫、过渡、背景
+ */
+export type ParaRole = "claim" | "reason" | "evidence" | "setup";
+export const PARA_ROLES: ParaRole[] = ["claim", "reason", "evidence", "setup"];
+/** 精读模式下淡化的段落角色（枝叶） */
+export const DIMMED_ROLES: ParaRole[] = ["evidence", "setup"];
 
 export interface Annotation {
   kind: AnnotationKind;
@@ -53,6 +62,8 @@ export interface ChapterMarks {
   createdAt: number;
   /** 核心观点的进一步结果，键为 annotationKey */
   extras?: Record<string, Partial<Record<CompanionAction, ActionResult>>>;
+  /** 各段落的论证角色，下标 = 段落编号 - 1；旧缓存没有此字段 */
+  roles?: (ParaRole | "")[];
 }
 
 export const annotationKey = (a: Pick<Annotation, "kind" | "quote">) =>
@@ -104,23 +115,33 @@ export const splitParagraphs = (
 export const READING_MARKS_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["overview", "annotations"],
+  required: ["overview", "annotations", "roles"],
   properties: {
     overview: { type: "string", description: "一句话概括本章的核心主张" },
+    roles: {
+      type: "array",
+      description:
+        "每段一个角色，按段落编号顺序，长度等于段落数：claim=主张，reason=理由/推理，evidence=证据/例子/案例，setup=铺垫/过渡/背景",
+      items: { type: "string", enum: ["claim", "reason", "evidence", "setup"] },
+    },
     annotations: {
       type: "array",
-      maxItems: 24,
+      maxItems: 30,
       items: {
         type: "object",
         additionalProperties: false,
         required: ["kind", "para", "quote", "footnote"],
         properties: {
-          kind: { type: "string", enum: ["term", "idea"], description: "term = 术语，idea = 核心观点" },
+          kind: {
+            type: "string",
+            enum: ["term", "idea", "hard"],
+            description: "term = 术语，idea = 核心观点，hard = 难点",
+          },
           para: { type: "integer", description: "原文所在段落编号" },
           quote: {
             type: "string",
             description:
-              "从该段落中逐字复制：术语只写术语本身；核心观点写表达该观点的一句原文（10–80 字）。不得改写、拼接或省略",
+              "从该段落中逐字复制：术语只写术语本身；核心观点与难点写一句原文（10–80 字）。不得改写、拼接或省略",
           },
           footnote: { type: "string", description: "注脚：帮助读者理解的通俗解释" },
         },
@@ -149,7 +170,9 @@ export const buildReadingMarksPrompt = (params: {
     params.paragraphs.map((p, i) => `[${i + 1}] ${p}`).join("\n"),
     "</paragraphs>",
     "",
-    "请给出：overview（本章核心主张）、annotations（术语与核心观点的标注及注脚；quote 保持原文语言）。",
+    "请给出：overview（本章核心主张）、roles（每段的论证角色，共 " +
+      params.paragraphs.length +
+      " 项）、annotations（术语、核心观点与难点的标注及注脚；quote 保持原文语言）。",
     params.languageLine || "",
   ]
     .filter((line) => line !== "")
@@ -161,7 +184,21 @@ const int = (v: unknown) => {
   const n = typeof v === "number" ? v : parseInt(String(v));
   return Number.isFinite(n) ? Math.round(n) : NaN;
 };
-const isKind = (v: unknown): v is AnnotationKind => v === "term" || v === "idea";
+const isKind = (v: unknown): v is AnnotationKind => v === "term" || v === "idea" || v === "hard";
+const isRole = (v: unknown): v is ParaRole => PARA_ROLES.includes(v as ParaRole);
+
+/**
+ * 整理段落角色：长度对齐段落数（多的截掉、少的补空），无效值记为空。
+ * 有效角色不足一半时视为模型没有按要求输出，整体丢弃（返回 undefined）。
+ */
+export const normalizeRoles = (raw: unknown, paraCount: number): (ParaRole | "")[] | undefined => {
+  if (!Array.isArray(raw) || paraCount === 0) return undefined;
+  const roles = Array.from({ length: paraCount }, (_, i) => {
+    const v = typeof raw[i] === "string" ? (raw[i] as string).trim().toLowerCase() : "";
+    return isRole(v) ? v : "";
+  });
+  return roles.filter(Boolean).length * 2 >= paraCount ? roles : undefined;
+};
 
 /**
  * 整理并核对标注：先在模型给的段落里找原文，找不到再在全章找（模型常把编号写错）；
@@ -171,7 +208,7 @@ const isKind = (v: unknown): v is AnnotationKind => v === "term" || v === "idea"
 export const normalizeAnnotations = (raw: unknown, paragraphs: string[]): Annotation[] => {
   const norm = paragraphs.map(normalizeForMatch);
   const seen = new Set<string>();
-  const count: Record<AnnotationKind, number> = { term: 0, idea: 0 };
+  const count: Record<AnnotationKind, number> = { term: 0, idea: 0, hard: 0 };
   const items: { a: Annotation; pos: number }[] = [];
   for (const item of Array.isArray(raw) ? raw : []) {
     const r = item && typeof item === "object" ? (item as Record<string, unknown>) : {};
@@ -222,6 +259,7 @@ export const toChapterMarks = (
 ): ChapterMarks => {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   if (!Array.isArray(r.annotations)) throw new Error("missing-annotations");
+  const roles = normalizeRoles(r.roles, ctx.paragraphs.length);
   return {
     version: READING_MARKS_VERSION,
     docIndex: ctx.docIndex,
@@ -230,6 +268,7 @@ export const toChapterMarks = (
     paraCount: ctx.paragraphs.length,
     overview: str(r.overview),
     annotations: normalizeAnnotations(r.annotations, ctx.paragraphs),
+    ...(roles ? { roles } : {}),
     truncated: ctx.truncated,
     costUsd: ctx.costUsd,
     durationMs: ctx.durationMs,
@@ -248,10 +287,32 @@ export const isMarksValid = (
   Array.isArray(m.annotations);
 
 export const countByKind = (annotations: Annotation[]): Record<AnnotationKind, number> => {
-  const out: Record<AnnotationKind, number> = { term: 0, idea: 0 };
+  const out: Record<AnnotationKind, number> = { term: 0, idea: 0, hard: 0 };
   annotations.forEach((a) => out[a.kind]++);
   return out;
 };
+
+/** 旧缓存（阶段 B 之前生成）没有难点与段落角色，界面提示可重新生成 */
+export const hasDeepReadingData = (marks: ChapterMarks) => Array.isArray(marks.roles);
+
+/** 各角色的段落数（论证骨架概览用） */
+export const countRoles = (roles: (ParaRole | "")[] | undefined): Record<ParaRole, number> => {
+  const out: Record<ParaRole, number> = { claim: 0, reason: 0, evidence: 0, setup: 0 };
+  (roles || []).forEach((r) => r && out[r]++);
+  return out;
+};
+
+/** 主张段（claim）的段落编号与开头文字，按出现顺序（论证骨架用） */
+export const claimParagraphs = (
+  roles: (ParaRole | "")[] | undefined,
+  paragraphs: string[],
+  maxChars = 60
+): { para: number; text: string }[] =>
+  (roles || []).flatMap((r, i) =>
+    r === "claim" && paragraphs[i]
+      ? [{ para: i + 1, text: paragraphs[i].length > maxChars ? paragraphs[i].slice(0, maxChars) + "…" : paragraphs[i] }]
+      : []
+  );
 
 // ---- 原文定位（书页渲染用；纯逻辑部分） ----
 

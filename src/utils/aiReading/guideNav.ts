@@ -31,3 +31,19 @@ export const subscribeOpenChapter = (listener: Listener) => {
 };
 
 export const hasPendingChapter = () => pending !== null;
+
+// AI 伴读 v2：「没看懂」分层解释的请求（选中菜单、难点注脚卡片发起，ExplainPanel 消费）
+export type ExplainRequest = { text: string; docIndex: number };
+type ExplainListener = (req: ExplainRequest) => void;
+const explainListeners = new Set<ExplainListener>();
+
+export const requestExplain = (req: ExplainRequest) => {
+  explainListeners.forEach((l) => l(req));
+};
+
+export const subscribeExplain = (listener: ExplainListener) => {
+  explainListeners.add(listener);
+  return () => {
+    explainListeners.delete(listener);
+  };
+};

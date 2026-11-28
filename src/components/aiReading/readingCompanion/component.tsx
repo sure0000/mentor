@@ -27,6 +27,8 @@ import {
   isChapterTaskRunning,
   getMarksLanguage,
   getMarksRenderScope,
+  isFocusMode,
+  setFocusMode,
   loadChapterMarks,
   markableChapters,
   pauseMarksJob,
@@ -92,6 +94,7 @@ const ReadingCompanion = () => {
   const [scope, setScope] = useState<MarksRenderScope>(getMarksRenderScope);
   const [language, setLanguage] = useState<MarksLanguage>(getMarksLanguage);
   const [isLanguageChanged, setIsLanguageChanged] = useState(false);
+  const [focusMode, setFocusModeState] = useState(isFocusMode);
   const [currentDocIndex, setCurrentDocIndex] = useState(-1);
   const [focus, setFocus] = useState<FocusRequest | null>(() => takePendingFocus());
   const [openDocIndex, setOpenDocIndex] = useState<number | null>(() => {
@@ -278,6 +281,25 @@ const ReadingCompanion = () => {
           </span>
         )}
       </div>
+      {isMarksOn && (
+        <div className="ai-rc-setting-row">
+          <span className="ai-rc-setting-label" title={t("AI_FOCUS_MODE_HINT")}>
+            {t("Focus mode")}
+          </span>
+          <span
+            role="switch"
+            aria-checked={focusMode}
+            className={"ai-rc-switch" + (focusMode ? " ai-rc-switch-on" : "")}
+            title={t("AI_FOCUS_MODE_HINT")}
+            onClick={() => {
+              setFocusModeState(!focusMode);
+              setFocusMode(!focusMode);
+            }}
+          >
+            <span className="ai-rc-switch-knob"></span>
+          </span>
+        </div>
+      )}
       <div className="ai-rc-setting-row">
         <span className="ai-rc-setting-label">{t("Footnote language")}</span>
         <span className="ai-rc-segmented">

@@ -5,8 +5,12 @@ import {
   READING_MARKS_VERSION,
   annotationKey,
   buildReadingMarksPrompt,
+  claimParagraphs,
   countByKind,
+  countRoles,
+  hasDeepReadingData,
   isMarksValid,
+  normalizeRoles,
   locateParagraphs,
   locateQuote,
   normalizeAnnotations,
@@ -93,7 +97,7 @@ describe("toChapterMarks / isMarksValid", () => {
     const m = toChapterMarks(raw, ctx);
     expect(m.version).toBe(READING_MARKS_VERSION);
     expect(m.annotations.map((a) => a.kind)).toEqual(["term", "idea"]);
-    expect(countByKind(m.annotations)).toEqual({ term: 1, idea: 1 });
+    expect(countByKind(m.annotations)).toEqual({ term: 1, idea: 1, hard: 0 });
     expect(annotationKey(m.annotations[0])).toMatch(/^term-/);
     expect(isMarksValid(m, { docIndex: 4, text: TEXT })).toBe(true);
     expect(isMarksValid(m, { docIndex: 4, text: TEXT + "改" })).toBe(false);
@@ -157,5 +161,70 @@ describe("estimateGuideCost without summary", () => {
     expect(e.calls).toBe(1);
     const e2 = estimateGuideCost([{ text: "x".repeat(1000) }], () => false, 30000);
     expect(e2.calls).toBe(2);
+  });
+});
+
+describe("deep reading (v2 stage B)", () => {
+  it("keeps hard annotations and caps them at five", () => {
+    const raw = Array.from({ length: 7 }, (_, i) => ({
+      kind: "hard",
+      para: 3,
+      quote: i === 0 ? "就存在编码方法使错误率任意小" : `编造的难点${i}号句子`,
+      footnote: "难在省略了一步",
+    }));
+    const list = normalizeAnnotations(raw, PARAS);
+    expect(list.filter((a) => a.kind === "hard")).toHaveLength(5);
+    expect(list[0]).toMatchObject({ kind: "hard", para: 3, verified: true });
+  });
+
+  it("normalizes paragraph roles to the paragraph count", () => {
+    expect(normalizeRoles(["setup", "CLAIM", "bogus", "evidence", "extra"], 4)).toEqual([
+      "setup",
+      "claim",
+      "",
+      "evidence",
+    ]);
+    expect(normalizeRoles(["claim"], 4)).toBeUndefined(); // 有效不足一半
+    expect(normalizeRoles("claim", 4)).toBeUndefined();
+    expect(normalizeRoles([], 0)).toBeUndefined();
+  });
+
+  it("stores roles in chapter marks only when usable", () => {
+    const ctx = {
+      docIndex: 1,
+      chapterTitle: "c",
+      chapterText: TEXT,
+      paragraphs: PARAS,
+      truncated: false,
+      costUsd: 0,
+      durationMs: 0,
+    };
+    const withRoles = toChapterMarks({ annotations: [], roles: ["setup", "claim", "reason", "evidence"] }, ctx);
+    expect(withRoles.roles).toEqual(["setup", "claim", "reason", "evidence"]);
+    expect(hasDeepReadingData(withRoles)).toBe(true);
+    const legacy = toChapterMarks({ annotations: [] }, ctx);
+    expect("roles" in legacy).toBe(false);
+    expect(hasDeepReadingData(legacy)).toBe(false);
+  });
+
+  it("counts roles and lists claim paragraphs", () => {
+    const roles = ["setup", "claim", "claim", ""] as const;
+    expect(countRoles([...roles])).toEqual({ claim: 2, reason: 0, evidence: 0, setup: 1 });
+    expect(countRoles(undefined)).toEqual({ claim: 0, reason: 0, evidence: 0, setup: 0 });
+    expect(claimParagraphs([...roles], PARAS, 6)).toEqual([
+      { para: 2, text: "所谓信道容量…" },
+      { para: 3, text: "香农证明了，…" },
+    ]);
+  });
+
+  it("asks for one role per paragraph in the prompt", () => {
+    const p = buildReadingMarksPrompt({
+      bookTitle: "b",
+      chapterTitle: "c",
+      paragraphs: PARAS,
+      truncated: false,
+      previousTitles: [],
+    });
+    expect(p).toContain("roles（每段的论证角色，共 4 项）");
   });
 });

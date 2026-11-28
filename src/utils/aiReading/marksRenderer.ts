@@ -6,18 +6,26 @@ import {
   Annotation,
   AnnotationKind,
   ChapterMarks,
+  DIMMED_ROLES,
   annotationKey,
   locateParagraphs,
   locateQuote,
 } from "./readingMarks";
 
 // 样式改动时升级 id，旧文档里的样式会被替换
-const STYLE_ID = "koodo-ai-reading-marks-v3";
-const OLD_STYLE_IDS = ["koodo-ai-reading-marks", "koodo-ai-reading-marks-v2"];
+const STYLE_ID = "koodo-ai-reading-marks-v4";
+const OLD_STYLE_IDS = [
+  "koodo-ai-reading-marks",
+  "koodo-ai-reading-marks-v2",
+  "koodo-ai-reading-marks-v3",
+];
 const NAMES: Record<AnnotationKind, string> = {
   term: "koodo-ai-term",
   idea: "koodo-ai-idea",
+  hard: "koodo-ai-hard",
 };
+/** 精读模式：淡化例子、铺垫等枝叶段落 */
+const DIM_NAME = "koodo-ai-dim";
 
 // 只画底部直线，不改文字颜色与底色：术语 = 蓝色，核心观点 = 橙色。
 // PDF 等固定版式的透明文字层同样适用（不改 color 就不会显形重影）。
@@ -31,6 +39,14 @@ const STYLE = `
   text-decoration: underline solid rgb(230, 120, 20);
   text-decoration-thickness: 2px;
   text-underline-offset: 3px;
+}
+::highlight(${NAMES.hard}) {
+  text-decoration: underline wavy rgb(140, 70, 200);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+::highlight(${DIM_NAME}) {
+  color: rgba(128, 128, 128, 0.55);
 }`;
 
 type HighlightCtor = new (...ranges: Range[]) => unknown;
@@ -107,6 +123,7 @@ export const clearMarks = (doc: Document | null) => {
   if (!doc) return;
   const win = doc.defaultView as HighlightWindow | null;
   Object.values(NAMES).forEach((n) => win?.CSS?.highlights?.delete(n));
+  win?.CSS?.highlights?.delete(DIM_NAME);
   rendered.delete(doc);
 };
 
@@ -127,10 +144,13 @@ const ensureStyle = (doc: Document) => {
 export const renderMarks = (
   doc: Document,
   marks: ChapterMarks,
-  paragraphs: string[]
+  paragraphs: string[],
+  options: { dim?: boolean } = {}
 ): { located: number; total: number } => {
   const total = marks.annotations.length;
-  const stamp = `${marks.docIndex}:${marks.createdAt}:${doc.body?.textContent?.length || 0}`;
+  // 改变文字颜色在固定版式（PDF 透明文字层）上会显形重影，调用方需对这类书关闭 dim
+  const dim = !!options.dim && Array.isArray(marks.roles);
+  const stamp = `${marks.docIndex}:${marks.createdAt}:${doc.body?.textContent?.length || 0}:${dim ? 1 : 0}`;
   const prev = rendered.get(doc);
   if (prev && prev.stamp === stamp) return { located: -1, total };
   const win = doc.defaultView as HighlightWindow | null;
@@ -138,7 +158,7 @@ export const renderMarks = (
   ensureStyle(doc);
   const map = buildTextMap(doc);
   const spans = locateParagraphs(map.norm, paragraphs.map(normalizeForMatch));
-  const byKind: Record<AnnotationKind, Range[]> = { term: [], idea: [] };
+  const byKind: Record<AnnotationKind, Range[]> = { term: [], idea: [], hard: [] };
   const annotations: RenderedAnnotation[] = [];
   marks.annotations.forEach((a, index) => {
     if (!a.verified) return;
@@ -149,7 +169,20 @@ export const renderMarks = (
     annotations.push({ key: annotationKey(a), index, item: a, ranges: [r] });
   });
   const H = win.Highlight;
+  if (dim) {
+    const dimmed: Range[] = [];
+    spans.forEach((span, i) => {
+      const role = marks.roles?.[i];
+      if (!span || !role || !DIMMED_ROLES.includes(role)) return;
+      const r = makeRange(doc, map, span);
+      if (r) dimmed.push(r);
+    });
+    win.CSS.highlights.set(DIM_NAME, new H(...dimmed));
+  } else {
+    win.CSS.highlights.delete(DIM_NAME);
+  }
   win.CSS.highlights.set(NAMES.idea, new H(...byKind.idea));
+  win.CSS.highlights.set(NAMES.hard, new H(...byKind.hard));
   const termHighlight = new H(...byKind.term) as { priority?: number };
   // 术语常落在核心观点句内，画在其上
   termHighlight.priority = 1;

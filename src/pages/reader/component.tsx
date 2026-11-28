@@ -25,6 +25,7 @@ import PopupOptionDialog from "../../components/dialogs/popupOptionDialog";
 import ReaderTopToolbar from "../../components/readerTopToolbar";
 import ChapterEndPrompt from "../../components/aiReading/chapterEndPrompt";
 import ChapterPreview from "../../components/aiReading/chapterPreview";
+import ExplainPanel from "../../components/aiReading/explainPanel";
 import ReadingMarksLayer from "../../components/aiReading/readingMarksLayer";
 import CompanionPanel from "../../components/aiReading/companionPanel";
 import PdfTranslationPanel from "../../components/pdfTranslationPanel";
@@ -897,6 +898,7 @@ const Reader = () => {
       {isAnnotationOpen && <AnnotationDialog />}
       <ChapterEndPrompt />
       <ChapterPreview />
+      <ExplainPanel />
       <ReadingMarksLayer />
       {isElectron && <CompanionPanel />}
       {currentBook && isReadingRawPDF(currentBook) && <PdfTranslationPanel />}

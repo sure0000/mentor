@@ -45,6 +45,12 @@
 .ai-note-card-badge-idea {
   background: rgb(220, 120, 20);
 }
+.ai-note-card-badge-hard {
+  background: rgb(140, 70, 200);
+}
+.ai-note-card-hard {
+  border-top-color: rgb(140, 70, 200);
+}
 .ai-note-card-num {
   font-size: 12px;
   color: var(--text-weak);

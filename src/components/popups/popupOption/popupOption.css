@@ -27,6 +27,7 @@
 .speaker-option,
 .speech-start-option,
 .assistant-option,
+.explain-option,
 .setting-option,
 .search-book-option,
 .browser-option,
@@ -56,6 +57,7 @@
 .speaker-option:hover,
 .speech-start-option:hover,
 .assistant-option:hover,
+.explain-option:hover,
 .setting-option:hover,
 .search-book-option:hover,
 .browser-option:hover,
@@ -70,6 +72,7 @@
 .speaker-icon,
 .speech-start-icon,
 .assistant-icon,
+.explain-icon,
 .setting-icon,
 .search-book-icon,
 .browser-icon,
@@ -116,6 +119,10 @@
 }
 .assistant-icon {
   color: #0aa89e;
+  font-size: 20px;
+}
+.explain-icon {
+  color: rgb(140, 70, 200);
   font-size: 20px;
 }
 .wikipedia-icon {

@@ -13,8 +13,12 @@ import {
   COMPANION_ACTIONS,
   ChapterMarks,
   CompanionAction,
+  PARA_ROLES,
   annotationKey,
+  claimParagraphs,
   countByKind,
+  countRoles,
+  hasDeepReadingData,
 } from "../../../utils/aiReading/readingMarks";
 import {
   cancelChapterTask,
@@ -35,7 +39,8 @@ import {
 import { visibleWhileStreaming } from "../../../utils/aiReading/bookQa";
 import { jumpToQuote } from "../../../utils/aiReading/readerAdapter";
 import QaAnswer from "../qaAnswer";
-import { ACTION_LABEL_KEYS, KIND_LABEL_KEYS } from "../readingCompanion/labels";
+import { ACTION_LABEL_KEYS, KIND_LABEL_KEYS, ROLE_LABEL_KEYS } from "../readingCompanion/labels";
+import { requestExplain } from "../../../utils/aiReading/guideNav";
 import "../bookGuide/bookGuide.css";
 import "../chapterPoints/chapterPoints.css";
 import "../readingCompanion/readingCompanion.css";
@@ -266,6 +271,16 @@ const ChapterCompanion = ({ index, chapter, focus, onBack }: ChapterCompanionPro
             ))}
           </div>
         )}
+        {item.kind === "hard" && (
+          <div className="ai-rc-actions">
+            <span
+              className="ai-rc-action"
+              onClick={() => requestExplain({ text: item.quote, docIndex: chapter.docIndex })}
+            >
+              {t("I don't get it")}
+            </span>
+          </div>
+        )}
         {isOpen && item.kind === "idea" && openAction && renderResult(key, openAction)}
       </div>
     );
@@ -326,6 +341,32 @@ const ChapterCompanion = ({ index, chapter, focus, onBack }: ChapterCompanionPro
               <div className="ai-points-label">{t("Core argument of this chapter")}</div>
               <div className="ai-points-question">{marks.overview}</div>
             </div>
+          )}
+          {hasDeepReadingData(marks) ? (
+            <div className="ai-points-section">
+              <div className="ai-points-label">
+                {t("Argument skeleton")}
+                <span className="ai-rc-counts">
+                  {PARA_ROLES.map((r) => (
+                    <span key={r}>
+                      {t(ROLE_LABEL_KEYS[r])} {countRoles(marks.roles)[r]}
+                    </span>
+                  ))}
+                </span>
+              </div>
+              {claimParagraphs(marks.roles, paragraphs).map((c) => (
+                <div
+                  key={c.para}
+                  className="ai-rc-claim"
+                  onClick={() => jump(paragraphs[c.para - 1])}
+                  title={t("Jump to this passage")}
+                >
+                  <span className="ai-rc-note-num">¶{c.para}</span> {c.text}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="ai-guide-hint ai-rc-upgrade">{t("AI_COMPANION_UPGRADE_HINT")}</div>
           )}
           <div className="ai-points-section">
             <div className="ai-points-label">

@@ -14,6 +14,7 @@ import {
   chapterParagraphs,
   getFocusedDocIndex,
   getMarksRenderScope,
+  isFocusMode,
   loadChapterMarks,
   requestFocusAnnotation,
   setMarksRenderScope,
@@ -30,6 +31,7 @@ import {
 import type { BookIndex, IndexChapter } from "../../../utils/aiReading/indexText";
 import { ACTION_LABEL_KEYS, KIND_LABEL_KEYS } from "../readingCompanion/labels";
 import { errorText } from "../chapterCompanion/component";
+import { requestExplain } from "../../../utils/aiReading/guideNav";
 import "./readingMarksLayer.css";
 
 /** 书页上点开的注脚卡片 */
@@ -152,7 +154,10 @@ const ReadingMarksLayer = () => {
           continue;
         }
         try {
-          renderMarks(doc, marks, chapterParagraphs(chapter));
+          // PDF 等固定版式的文字层透明，改文字颜色会显形重影，不做淡化
+          renderMarks(doc, marks, chapterParagraphs(chapter), {
+            dim: isFocusMode() && !isPaginatedBook(currentBook),
+          });
         } catch (e) {
           console.warn("AI reading marks render failed", e);
         }
@@ -253,6 +258,17 @@ const ReadingMarksLayer = () => {
               {t(ACTION_LABEL_KEYS[a])}
             </span>
           ))}
+        {item.kind === "hard" && (
+          <span
+            className="ai-note-card-action"
+            onClick={() => {
+              requestExplain({ text: item.quote, docIndex: note.docIndex });
+              setNote(null);
+            }}
+          >
+            {t("I don't get it")}
+          </span>
+        )}
         <span className="ai-note-card-spacer"></span>
         <span className="ai-note-card-link" onClick={() => openInPanel()}>
           {t("View in panel")}

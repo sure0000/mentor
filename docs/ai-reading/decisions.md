@@ -375,3 +375,45 @@ AI 类统一走用户选的 AI 后端；云同步只保留 iCloud；官方 TTS �
 - 新增 `src/utils/aiReading/readingGoalsService.ts`（生成与缓存）
 - 新增 `src/components/aiReading/readingGoalsCard/`、`chapterPreview/`
 - 修改 `bookOverview`（目标卡片、按目标的章节建议、概念演变展开）、`prompts.ts`（`readingGoals`）、`guideNav.ts`（`CHAPTER_PREVIEW_KEY`）
+
+## v2 阶段 B：难点标注、论证骨架与精读模式、「没看懂」分层解释（2026-11-28）
+
+设计见 `docs/ai-reading/deep-reading-design.md` §3.2（F3 / F4 / F5）。
+
+### 决策
+
+| # | 决策 | 理由 |
+| --- | --- | --- |
+| B1 | 段落角色与难点并入现有 `readingMarks` 的同一次调用（Schema 增加 `roles` 与 `kind: "hard"`） | 每章调用次数不变；段落编号与标注共用同一份切分 |
+| B2 | **不升级** `READING_MARKS_VERSION`（与设计稿「升到 3」不同）；`roles` 为可选字段，旧缓存继续有效，面板提示「重新生成本章」可获得新内容 | 升版会让所有已生成的章节失效、需重新花钱；新字段缺失时功能降级即可 |
+| B3 | 模型返回的有效角色不足段落数一半时整体丢弃 `roles` | 避免错位的角色导致淡化错误的段落 |
+| B4 | 精读模式用 CSS Highlight 改文字颜色（淡化 `evidence` / `setup`），默认关闭；分页 / 固定版式（PDF 等）不淡化 | 不改书籍 DOM；PDF 透明文字层改颜色会显形重影（与 v1 划线只画下划线同理） |
+| B5 | 难点用紫色波浪下划线，与术语（蓝）、核心观点（橙）区分；每章最多 5 处 | 视觉上表示「这里可能卡住」，不与重点混淆 |
+| B6 | 「没看懂」作为选中菜单新选项（默认启用，仅桌面端），也可从难点注脚卡片 / 面板进入；在书页右侧浮动卡片中逐层显示 | 不占用问书面板与其对话历史；懂了随时关闭 |
+| B7 | 四层固定为：换个说法 → 举个例子 → 拆成推理步骤 → 回到前文；每层一次调用，读者点「还是不懂」才生成下一层 | 按需花费；前几层作为对话历史传入，避免重复 |
+| B8 | 分层解释复用全书问答的上下文（选中文字 + 当前章 + 全书检索）与出处核对；第 4 层要求必须给出原文出处 | 与 v1「论断必须能回指原文」一致 |
+| B9 | 分层解释结果不落盘 | 与选中文字强相关、复用率低；关掉即弃 |
+| B10 | 层的具体要求固定在代码中，用户可编辑的只是基础说明（`explainLayers` 提示词） | 与现有约定一致：用户改提示词不破坏分层结构 |
+
+### 对上游文件的修改
+
+| 文件 | 修改 |
+| --- | --- |
+| `src/constants/popupList.tsx` | 新增选项 `explain`（没看懂） |
+| `src/components/popups/popupOption/component.tsx`、`popupOption.css` | `handleExplain`；非 Electron 下隐藏；图标颜色 |
+| `src/pages/reader/component.tsx` | 挂载 `<ExplainPanel />` |
+| `src/containers/settings/aiSetting/component.tsx` | 提示词列表新增「没看懂（分层解释）」 |
+| `src/assets/locales/en.json`、`zh-CN.json` | 追加 18 条文案 |
+
+### 新增 / 修改的伴读文件
+
+- 新增 `src/utils/aiReading/explainLayers.ts`（纯逻辑）+ `explainLayers.test.ts`、`explainService.ts`
+- 新增 `src/components/aiReading/explainPanel/`
+- 修改 `readingMarks.ts`（`hard`、`ParaRole`、`normalizeRoles`、`countRoles`、`claimParagraphs`）+ 测试 5 个用例
+- 修改 `marksRenderer.ts`（难点样式、精读淡化，样式 id 升到 v4）、`readingMarksService.ts`（精读模式开关）、`prompts.ts`（`readingMarks` 增加角色与难点；新增 `explainLayers`）、`guideNav.ts`（`requestExplain`）
+- 修改 `chapterCompanion`（论证骨架、难点条目、旧缓存提示）、`readingCompanion`（精读模式开关）、`readingMarksLayer`（难点卡片入口）、`labels.ts`
+
+### 已知限制
+
+- 已保存过「自定义弹出菜单」的用户，「没看懂」不会自动出现在菜单中（沿用现有菜单配置逻辑），需在自定义里勾选。
+- 精读模式对 PDF、漫画、PPT 等固定版式不生效。

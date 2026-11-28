@@ -82,7 +82,8 @@
   white-space: nowrap;
 }
 .ai-rc-dot-term,
-.ai-rc-dot-idea {
+.ai-rc-dot-idea,
+.ai-rc-dot-hard {
   width: 14px !important;
   height: 6px !important;
   border-radius: 0 !important;
@@ -93,6 +94,20 @@
 }
 .ai-rc-dot-idea {
   border-bottom: 2px solid rgb(230, 120, 20);
+}
+.ai-rc-dot-hard {
+  border-bottom: 2px dotted rgb(140, 70, 200);
+}
+.ai-rc-claim {
+  padding: 2px 0;
+  cursor: pointer;
+  font-size: 13px;
+}
+.ai-rc-claim:hover {
+  text-decoration: underline;
+}
+.ai-rc-upgrade {
+  margin-bottom: 8px;
 }
 .ai-rc-dot {
   display: inline-block;
@@ -115,6 +130,10 @@
 .ai-rc-note-idea {
   border-left-color: rgb(240, 150, 30);
   background: rgba(255, 170, 40, 0.08);
+}
+.ai-rc-note-hard {
+  border-left-color: rgb(140, 70, 200);
+  background: rgba(140, 70, 200, 0.07);
 }
 .ai-rc-note-focus {
   box-shadow: 0 0 0 2px var(--brand-soft);
@@ -158,6 +177,9 @@
 }
 .ai-rc-badge-idea {
   background: rgb(220, 120, 20);
+}
+.ai-rc-badge-hard {
+  background: rgb(140, 70, 200);
 }
 .ai-rc-actions {
   display: flex;

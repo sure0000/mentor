@@ -14,7 +14,8 @@ export type PopupOptionKey =
   | "browser"
   | "speaker"
   | "speech-start"
-  | "assistant";
+  | "assistant"
+  | "explain";
 
 export interface PopupOptionItem {
   key: PopupOptionKey;
@@ -93,6 +94,13 @@ export const popupList: PopupOptionItem[] = [
     name: "assistant",
     title: "Ask AI",
     icon: "ai-assist",
+    defaultEnabled: true,
+  },
+  {
+    key: "explain",
+    name: "explain",
+    title: "I don't get it",
+    icon: "idea-line",
     defaultEnabled: true,
   },
 ];
