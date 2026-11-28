@@ -226,5 +226,15 @@ describe("deep reading (v2 stage B)", () => {
       previousTitles: [],
     });
     expect(p).toContain("roles（每段的论证角色，共 4 项）");
+    expect(p).not.toContain("豆瓣读者");
+    const withPeer = buildReadingMarksPrompt({
+      bookTitle: "b",
+      chapterTitle: "c",
+      paragraphs: PARAS,
+      truncated: false,
+      previousTitles: [],
+      peerHint: "豆瓣读者对本章的反馈：x",
+    });
+    expect(withPeer.indexOf("豆瓣读者对本章的反馈")).toBeGreaterThan(withPeer.indexOf("</paragraphs>"));
   });
 });

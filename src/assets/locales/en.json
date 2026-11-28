@@ -1668,5 +1668,7 @@
   "My reading notes": "My reading notes",
   "Export as Markdown": "Export as Markdown",
   "AI_EXPORT_NOTES_HINT": "Combine your reading goal, guiding questions, chapter recaps, highlights and notes, plus the AI companion's key points, into one Markdown file (no AI calls)",
-  "Export failed": "Export failed"
+  "Export failed": "Export failed",
+  "Other readers found this hard": "Other readers found this hard",
+  "What other readers say about this chapter": "What other readers say about this chapter"
 }

@@ -157,6 +157,8 @@ export const buildReadingMarksPrompt = (params: {
   truncated: boolean;
   previousTitles: string[];
   languageLine?: string;
+  /** E3：本章读者反映的难点与误读（peerHintForMarks），可为空 */
+  peerHint?: string;
 }) => {
   const prev = params.previousTitles.filter(Boolean).slice(-15);
   return [
@@ -169,6 +171,7 @@ export const buildReadingMarksPrompt = (params: {
     "<paragraphs>",
     params.paragraphs.map((p, i) => `[${i + 1}] ${p}`).join("\n"),
     "</paragraphs>",
+    params.peerHint ? "\n" + params.peerHint : "",
     "",
     "请给出：overview（本章核心主张）、roles（每段的论证角色，共 " +
       params.paragraphs.length +

@@ -295,9 +295,33 @@ export const isPeerSummaryValid = (
   !!s.source?.subjectId &&
   PEER_CATEGORIES.every((k) => Array.isArray(s[k]));
 
-/** 某章相关的读者难点（供后续 F4 / 预读卡使用） */
+/** 某章相关的读者观点（E3：接入难点标注、预读卡、没看懂、章节伴读） */
+export const peerPointsForChapter = (
+  summary: PeerSummary | null,
+  docIndex: number,
+  category: PeerCategory
+) => (summary?.[category] || []).filter((p) => p.docIndexes.includes(docIndex));
+
+/** 某章相关的读者难点 */
 export const difficultiesForChapter = (
   summary: PeerSummary | null,
   docIndex: number
-) =>
-  (summary?.difficulties || []).filter((p) => p.docIndexes.includes(docIndex));
+) => peerPointsForChapter(summary, docIndex, "difficulties");
+
+/**
+ * 交给伴读标注（readingMarks）的提示：本章读者反映的难点与常见误读。
+ * 只作为「哪里可能难」的线索，标注仍须以原文为准；没有相关内容时为空字符串。
+ */
+export const peerHintForMarks = (
+  summary: PeerSummary | null,
+  docIndex: number
+) => {
+  const difficulties = peerPointsForChapter(summary, docIndex, "difficulties");
+  const misreadings = peerPointsForChapter(summary, docIndex, "misreadings");
+  if (!difficulties.length && !misreadings.length) return "";
+  return [
+    "豆瓣读者对本章的反馈（仅供判断哪里可能难懂；标注与注脚仍须以原文为准，不要引用这些评论）：",
+    ...difficulties.map((p) => `- 读者觉得难：${p.point}`),
+    ...misreadings.map((p) => `- 读者常见误读：${p.point}`),
+  ].join("\n");
+};

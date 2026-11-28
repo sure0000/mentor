@@ -238,9 +238,12 @@ export interface ChapterPreview {
   prerequisites: PrerequisiteConcept[];
   /** 与本章相关的引导问题 */
   questions: GuidingQuestion[];
+  /** E3：豆瓣读者反映本章难懂的地方（提前提醒，不含剧透性质的争议与误读） */
+  peerDifficulties: string[];
 }
 
 const MAX_PREREQUISITES = 4;
+const MAX_PEER_DIFFICULTIES = 2;
 
 /** 章节文本中是否出现某个术语（规范化后匹配，忽略大小写与标点） */
 export const textMentions = (normalizedText: string, term: string) => {
@@ -258,8 +261,14 @@ export const buildChapterPreview = (params: {
   guide: BookGuide | null;
   points: ChapterPoints | null;
   goals: ReadingGoals | null;
+  /** 本章相关的读者难点（peerSummary.difficultiesForChapter 的 point） */
+  peerDifficulties?: string[];
 }): ChapterPreview | null => {
   const { docIndex, chapterText, guide, points, goals } = params;
+  const peerDifficulties = (params.peerDifficulties || []).slice(
+    0,
+    MAX_PEER_DIFFICULTIES
+  );
   const entry = guide?.chapters.find((c) => c.docIndex === docIndex);
   const question = points?.question || entry?.summary || "";
   const { advice, reason } = effectiveAdvice(docIndex, guide, goals);
@@ -284,7 +293,8 @@ export const buildChapterPreview = (params: {
     !question &&
     !advice &&
     prerequisites.length === 0 &&
-    questions.length === 0
+    questions.length === 0 &&
+    peerDifficulties.length === 0
   )
     return null;
   return {
@@ -294,6 +304,7 @@ export const buildChapterPreview = (params: {
     adviceReason: reason,
     prerequisites,
     questions,
+    peerDifficulties,
   };
 };
 

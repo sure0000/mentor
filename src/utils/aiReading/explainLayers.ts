@@ -24,16 +24,38 @@ const LAYER_TASKS: Record<ExplainLayer, string> = {
     "第 4 层「回到前文」：找出理解这段话所依赖的前文定义、概念或论证，说明它们分别在哪里、讲了什么、与这段话的关系。必须引用原文并在出处块中列出；全书检索片段里找不到依据时直接说明。",
 };
 
+/**
+ * E3：本章读者反映的难点与常见误读，附在每层提问后作为线索——
+ * 读者卡住的地方常常也是别人卡住的地方；常见误读要在解释中主动澄清。
+ */
+export const explainPeerLine = (
+  difficulties: string[],
+  misreadings: string[]
+) =>
+  [
+    difficulties.length
+      ? "豆瓣读者反映本章难懂的地方：" + difficulties.join("；")
+      : "",
+    misreadings.length
+      ? "读者常见的误读（如与选中内容相关，请主动澄清书中实际的意思）：" +
+        misreadings.join("；")
+      : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+
 /** 某一层的提问（作为全书问答的 question） */
 export const explainQuestion = (
   layer: ExplainLayer,
-  base: string = DEFAULT_PROMPTS.explainLayers
+  base: string = DEFAULT_PROMPTS.explainLayers,
+  peerLine = ""
 ) =>
   [
     base.trim(),
     "",
     LAYER_TASKS[layer],
     "前面几层已经讲过的内容不要重复。",
+    ...(peerLine ? [peerLine] : []),
   ].join("\n");
 
 export interface ExplainResult {

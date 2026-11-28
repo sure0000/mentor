@@ -16,6 +16,8 @@ import type { PromptKey } from "./prompts";
 import { GuideEstimate, analyzableChapters, estimateGuideCost } from "./bookGuide";
 import { parseSources, stripRefMarkers, stripSources } from "./bookQa";
 import { prepareQa } from "./bookQaService";
+import { loadPeerSummary } from "./peerSummaryService";
+import { peerHintForMarks } from "./peerSummary";
 import {
   BookIndex,
   IndexChapter,
@@ -106,6 +108,8 @@ export const generateChapterMarks = async (
       truncated,
       previousTitles,
       languageLine: marksLanguageLine(detectBookLanguage(index.chapters)),
+      // E3：已归纳过读者评论时，把本章的读者难点与误读作为线索
+      peerHint: peerHintForMarks(loadPeerSummary(index.bookKey), chapter.docIndex),
     }),
     schema: READING_MARKS_SCHEMA,
     onRunning,

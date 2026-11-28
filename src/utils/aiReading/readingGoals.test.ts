@@ -220,6 +220,19 @@ describe("buildChapterPreview", () => {
     expect(p!.prerequisites).toEqual([]);
   });
 
+  it("includes at most two reader difficulties and shows them alone", () => {
+    const p = buildChapterPreview({
+      docIndex: 9,
+      chapterText: "x",
+      guide: null,
+      points: null,
+      goals: null,
+      peerDifficulties: ["难一", "难二", "难三"],
+    });
+    expect(p).not.toBeNull();
+    expect(p!.peerDifficulties).toEqual(["难一", "难二"]);
+  });
+
   it("returns null when there is nothing to show", () => {
     expect(
       buildChapterPreview({

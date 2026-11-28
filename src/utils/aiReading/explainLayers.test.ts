@@ -3,6 +3,7 @@ import {
   EXPLAIN_LAYERS,
   ExplainResult,
   explainHistory,
+  explainPeerLine,
   explainQuestion,
   nextLayer,
 } from "./explainLayers";
@@ -50,5 +51,16 @@ describe("explainHistory", () => {
       { role: "user", content: "标题-example" },
       { role: "assistant", content: "比如" },
     ]);
+  });
+});
+
+describe("explainPeerLine", () => {
+  it("adds reader difficulties and misreadings only when present", () => {
+    expect(explainPeerLine([], [])).toBe("");
+    const line = explainPeerLine(["锚定一章难懂"], ["把锚定当成固执"]);
+    expect(line).toContain("豆瓣读者反映本章难懂的地方：锚定一章难懂");
+    expect(line).toContain("主动澄清");
+    expect(explainQuestion("rephrase", "基础", line).endsWith(line)).toBe(true);
+    expect(explainQuestion("rephrase", "基础")).not.toContain("豆瓣");
   });
 });

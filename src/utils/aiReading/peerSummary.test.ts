@@ -5,6 +5,7 @@ import {
   difficultiesForChapter,
   formatPeerInput,
   isPeerSummaryValid,
+  peerHintForMarks,
   rankDoubanCandidates,
   toPeerSummary,
 } from "./peerSummary";
@@ -183,6 +184,11 @@ describe("toPeerSummary", () => {
     expect(isPeerSummaryValid(s, "x")).toBe(false);
     expect(difficultiesForChapter(s, 3)).toHaveLength(1);
     expect(difficultiesForChapter(null, 3)).toEqual([]);
+    // E3：标注提示只含本章的难点与误读
+    expect(peerHintForMarks(s, 3)).toContain("- 读者觉得难：锚定一章难懂");
+    expect(peerHintForMarks(s, 3)).not.toContain("翻译差");
+    expect(peerHintForMarks(s, 1)).toBe("");
+    expect(peerHintForMarks(null, 3)).toBe("");
   });
 
   it("throws when the output is empty", () => {

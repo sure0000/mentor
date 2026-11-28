@@ -579,3 +579,25 @@ AI 归纳部分需在应用中配置 AI 服务后实测。
 
 - 本阶段之前读过的书没有 `visit.json`，第一次打开不会显示回顾卡；从本次开始记录。
 - 回顾卡依赖全书索引缓存；从未打开过伴读面板的书不显示。
+
+## v2 阶段 E3：读者视角融入理解环节（2026-11-28）
+
+设计见 `docs/ai-reading/deep-reading-design.md` §3.5（F14）。全部复用 E1 的归纳结果（`peers/summary.json`），**不新增 AI 调用、不新增网络请求**；没有归纳过读者评论的书，行为与之前完全相同。
+
+### 决策
+
+| # | 决策 | 理由 |
+| --- | --- | --- |
+| E3-1 | 生成章节伴读时，把对应到本章的读者「难点 / 误读」作为线索追加到提示词（`peerHintForMarks`），并明确「标注仍以原文为准、不要引用评论」 | 让 `hard` 难点标注更贴近读者实际卡住的地方；不让评论内容混入注脚 |
+| E3-2 | 「没看懂」每一层的提问附上本章读者难点与常见误读，要求模型在相关时主动澄清误读（设计稿中的「第 5 层」并入现有四层） | 不增加层数与调用次数；误读澄清放在解释过程中更自然 |
+| E3-3 | 章节预读卡新增「其他读者觉得难」（最多 2 条，带「读者观点」标识）；只放难点，不放争议与误读 | 难点是读前有用的预警；争议 / 误读可能影响独立判断或剧透 |
+| E3-4 | 章节伴读页底部新增「其他读者对本章的看法」，含四类中对应到本章的条目，**默认折叠** | 设计原则「默认读后再看」；读者主动展开 |
+| E3-5 | 设计稿中「主要争议 → 核心观点追问中新增『读者争议』按钮」暂不做 | 争议大多是整本书层面的，很少能对应到单条核心观点；已在章节页的折叠区呈现 |
+| E3-6 | 已生成的章节伴读不会自动带上读者线索，需「重新生成本章」 | 不自动花钱 |
+
+### 新增 / 修改的文件
+
+- 修改 `peerSummary.ts`（`peerPointsForChapter`、`peerHintForMarks`）、`readingMarks.ts`（`peerHint` 参数）、`readingMarksService.ts`、`explainLayers.ts`（`explainPeerLine`）、`explainService.ts`、`readingGoals.ts`（`peerDifficulties`）
+- 新增 `src/components/aiReading/chapterPeers/`；修改 `chapterPreview`、`chapterCompanion`
+- 测试：`peerSummary` / `explainLayers` / `readingMarks` / `readingGoals` 各补 1 个用例
+- `en.json`、`zh-CN.json` 追加 2 条文案

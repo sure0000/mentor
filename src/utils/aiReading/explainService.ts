@@ -13,8 +13,19 @@ import {
   ExplainLayer,
   ExplainResult,
   explainHistory,
+  explainPeerLine,
   explainQuestion,
 } from "./explainLayers";
+import { loadPeerSummary } from "./peerSummaryService";
+import { peerPointsForChapter } from "./peerSummary";
+
+const peerLineFor = (bookKey: string, docIndex: number) => {
+  const summary = loadPeerSummary(bookKey);
+  return explainPeerLine(
+    peerPointsForChapter(summary, docIndex, "difficulties").map((p) => p.point),
+    peerPointsForChapter(summary, docIndex, "misreadings").map((p) => p.point)
+  );
+};
 
 /** 运行一层解释：上下文 = 选中文字 + 当前章 + 全书检索；前面几层作为对话历史 */
 export const runExplainLayer = async (params: {
@@ -31,7 +42,11 @@ export const runExplainLayer = async (params: {
   if (!hasAiBackend()) throw new AiTaskError("no-service");
   const qa = prepareQa({
     book: params.book,
-    question: explainQuestion(params.layer, getPrompt("explainLayers")),
+    question: explainQuestion(
+      params.layer,
+      getPrompt("explainLayers"),
+      peerLineFor(params.book.key, params.docIndex)
+    ),
     selection: params.selection.slice(0, 3000),
     history: explainHistory(params.done, params.layerTitle),
     currentDocIndex: params.docIndex,

@@ -1664,5 +1664,7 @@
   "My reading notes": "我的读书笔记",
   "Export as Markdown": "导出为 Markdown",
   "AI_EXPORT_NOTES_HINT": "把阅读目标、引导问题、各章复述、你的划线与笔记，以及 AI 伴读要点整理成一份 Markdown 笔记（不调用 AI）",
-  "Export failed": "导出失败"
+  "Export failed": "导出失败",
+  "Other readers found this hard": "其他读者觉得难",
+  "What other readers say about this chapter": "其他读者对本章的看法"
 }

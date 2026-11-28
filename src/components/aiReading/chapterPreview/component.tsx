@@ -23,6 +23,9 @@ import {
   requestOpenChapterPoints,
 } from "../../../utils/aiReading/guideNav";
 import type { BookIndex } from "../../../utils/aiReading/indexText";
+import { loadPeerSummary } from "../../../utils/aiReading/peerSummaryService";
+import { difficultiesForChapter } from "../../../utils/aiReading/peerSummary";
+import "../peerSummaryCard/peerSummaryCard.css";
 import "./chapterPreview.css";
 
 /**
@@ -66,6 +69,7 @@ const ChapterPreview = () => {
           guide: loadBookGuide(index.bookKey),
           points: loadChapterPoints(index.bookKey, chapter),
           goals: loadReadingGoals(index.bookKey),
+          peerDifficulties: difficultiesForChapter(loadPeerSummary(index.bookKey), now).map((p) => p.point),
         })
       );
     };
@@ -159,6 +163,19 @@ const ChapterPreview = () => {
           <ul className="ai-preview-questions">
             {preview.questions.map((q) => (
               <li key={q.id}>{q.text}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {preview.peerDifficulties.length > 0 && (
+        <div className="ai-preview-section">
+          <div className="ai-preview-label">
+            {t("Other readers found this hard")} <span className="ai-peer-badge">{t("Reader opinions")}</span>
+          </div>
+          <ul className="ai-preview-questions">
+            {preview.peerDifficulties.map((d) => (
+              <li key={d}>{d}</li>
             ))}
           </ul>
         </div>
