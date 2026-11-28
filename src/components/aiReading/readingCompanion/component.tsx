@@ -52,6 +52,7 @@ import {
 } from "../../../utils/aiReading/guideNav";
 import ChapterCompanion, { KindCounts, errorText } from "../chapterCompanion/component";
 import BookOverview from "../bookOverview";
+import { exportReadingNotes } from "../../../utils/aiReading/readingReviewService";
 import "../bookGuide/bookGuide.css";
 import "../bookOverview/bookOverview.css";
 import "../chapterPoints/chapterPoints.css";
@@ -88,6 +89,8 @@ const ReadingCompanion = () => {
   const { t } = useTranslation();
   const currentBook = useAppStore((s) => s.book.currentBook);
   const htmlBook = useAppStore((s) => s.reader.htmlBook);
+  const highlights = useAppStore((s) => s.reader.highlights);
+  const notes = useAppStore((s) => s.reader.notes);
   const [index, setIndex] = useState<BookIndex | null>(null);
   const [progress, setProgress] = useState<IndexProgress | null>(null);
   const [indexError, setIndexError] = useState("");
@@ -380,6 +383,15 @@ const ReadingCompanion = () => {
     );
   };
 
+  const handleExportNotes = () => {
+    try {
+      exportReadingNotes(currentBook, index, [...highlights, ...notes]);
+      toast.success(t("Export successful"));
+    } catch (e) {
+      toast.error(t("Export failed"));
+    }
+  };
+
   const handleClearCache = () => {
     clearBookAiCache(currentBook.key);
     setIndex(null);
@@ -408,6 +420,13 @@ const ReadingCompanion = () => {
         <span className="ai-guide-link" onClick={handleClearCache}>
           {t("Clear AI cache of this book")}
         </span>
+      </div>
+
+      <div className="ai-guide-current" onClick={handleExportNotes} title={t("AI_EXPORT_NOTES_HINT")}>
+        <span>
+          <b>{t("My reading notes")}</b>
+        </span>
+        <span className="ai-guide-link">{t("Export as Markdown")}</span>
       </div>
 
       <div className="ai-guide-current" onClick={() => setIsOverviewOpen(true)}>

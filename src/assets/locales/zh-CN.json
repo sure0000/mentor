@@ -1651,5 +1651,18 @@
   "readers": "位读者",
   "likes": "赞",
   "AI_PEER_QUOTE_READERS": "{{count}} 位豆瓣读者摘录过这段话",
-  "A Douban reader excerpted this passage": "有豆瓣读者摘录过这段话"
+  "A Douban reader excerpted this passage": "有豆瓣读者摘录过这段话",
+  "Welcome back": "欢迎回来",
+  "AI_RESUME_DAYS": "已经 {{count}} 天没读了",
+  "You were reading": "上次读到",
+  "Your recap": "你当时的复述",
+  "Key concepts so far": "到目前为止的核心概念",
+  "Still open": "还没解答的引导问题",
+  "Continue where I left off": "从上次的地方继续",
+  "Resume card turned off. You can turn it on again in Settings > AI": "已关闭回顾卡，可在「设置 > AI」中重新开启",
+  "Show a recap card when returning to a book after a few days": "隔几天重新打开书时显示回顾卡",
+  "My reading notes": "我的读书笔记",
+  "Export as Markdown": "导出为 Markdown",
+  "AI_EXPORT_NOTES_HINT": "把阅读目标、引导问题、各章复述、你的划线与笔记，以及 AI 伴读要点整理成一份 Markdown 笔记（不调用 AI）",
+  "Export failed": "导出失败"
 }

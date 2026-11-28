@@ -544,3 +544,38 @@ AI 归纳部分需在应用中配置 AI 服务后实测。
 - 中文书的定位率尚未在真书上验证（书库中没有有豆瓣中文条目的书）。
 - 近似命中时，书页按规范化文本定位；页面文本与提取文本差异较大（如 PDF）时可能划不上线，但面板列表与跳转仍可用。
 - 精确到句子级的跳转依赖引擎的全书搜索（`jumpToQuote`），找不到时退回到章节开头。
+
+## v2 阶段 D：回顾卡、个人读书笔记导出（2026-11-28）
+
+设计见 `docs/ai-reading/deep-reading-design.md` §3.4（F10 / F11）。
+
+### 决策
+
+| # | 决策 | 理由 |
+| --- | --- | --- |
+| D1 | 回顾卡在距上次阅读 ≥ 3 天时显示：上次章节与其问题、当时的复述、截至该章的核心概念（≤ 5）、未完全回答的引导问题；全部来自缓存，不调用 AI；没有可回顾内容时不显示 | 隔几天回来时最需要「接上」；零花费 |
+| D2 | 阅读位置单独记在 `ai-reading/<bookKey>/visit.json`（章节 + 时间），只在已建过伴读目录的书上写入；翻页记录用 `throttle`（2 s），章节不变不写盘；关闭书时补记时间 | 不依赖引擎的 `recordLocation` 结构（只有百分比、无章节下标）；不为从未用过伴读的书建目录（AGENTS.md：高频事件节流） |
+| D3 | 回顾卡与预读卡共用右下角位置与样式；读者翻到别的章时收起回顾卡 | 避免两张卡叠在一起 |
+| D4 | **读书笔记不调用 AI**（与设计稿「一次汇总调用」不同）：纯本地拼装 Markdown | 内容都是现成的（目标、复述、划线、伴读要点）；再汇总一次会改写读者自己的话，且要花钱 |
+| D5 | 笔记中读者自己的内容在前（目标、复述、划线与笔记），AI 内容在后并标注来源（「AI 伴读」「AI 导读」「豆瓣，AI 归纳」）；未核对到原文的核心观点不写入；没有任何内容的章节跳过 | 笔记属于读者；与 v1「不能定位的论断要标明」一致 |
+| D6 | 划线与笔记用阅读器 store 中已加载的 `reader.highlights` / `reader.notes`，按 `chapterIndex`（即 `chapterDocIndex`）归章、按进度排序 | 不新增数据库访问 |
+| D7 | 回顾卡默认开启，可在设置或卡片上「不再显示」关闭 | 与预读卡一致 |
+
+### 对上游文件的修改
+
+| 文件 | 修改 |
+| --- | --- |
+| `src/pages/reader/component.tsx` | 挂载 `<ResumeCard />` |
+| `src/containers/settings/aiSetting/component.tsx` | 回顾卡开关 |
+| `src/assets/locales/en.json`、`zh-CN.json` | 追加 13 条文案 |
+
+### 新增 / 修改的文件
+
+- 新增 `src/utils/aiReading/readingReview.ts`（纯逻辑）+ `readingReview.test.ts`（5 个用例）、`readingReviewService.ts`
+- 新增 `src/components/aiReading/resumeCard/`
+- 修改 `readingCompanion`（「我的读书笔记 · 导出为 Markdown」入口）
+
+### 已知限制
+
+- 本阶段之前读过的书没有 `visit.json`，第一次打开不会显示回顾卡；从本次开始记录。
+- 回顾卡依赖全书索引缓存；从未打开过伴读面板的书不显示。

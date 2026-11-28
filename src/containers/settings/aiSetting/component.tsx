@@ -14,6 +14,7 @@ import {
   CHAPTER_END_PROMPT_KEY,
   CHAPTER_PREVIEW_KEY,
 } from "../../../utils/aiReading/guideNav";
+import { RESUME_CARD_KEY } from "../../../utils/aiReading/readingReviewService";
 import { getPrompt } from "../../../utils/aiReading/aiGateway";
 import {
   DEFAULT_PROMPTS,
@@ -102,6 +103,9 @@ const AISetting = () => {
   );
   const [isChapterPreview, setIsChapterPreview] = useState(
     ConfigService.getReaderConfig(CHAPTER_PREVIEW_KEY) !== "no"
+  );
+  const [isResumeCard, setIsResumeCard] = useState(
+    ConfigService.getReaderConfig(RESUME_CARD_KEY) !== "no"
   );
 
   const provider = findProvider(providerId);
@@ -380,6 +384,18 @@ const AISetting = () => {
             CHAPTER_PREVIEW_KEY,
             next ? "yes" : "no"
           );
+          toast.success(t("Change successful"));
+        }}
+      />
+
+      <SwitchRow
+        variant="setting"
+        title={t("Show a recap card when returning to a book after a few days")}
+        isEnabled={isResumeCard}
+        onClick={() => {
+          const next = !isResumeCard;
+          setIsResumeCard(next);
+          ConfigService.setReaderConfig(RESUME_CARD_KEY, next ? "yes" : "no");
           toast.success(t("Change successful"));
         }}
       />

@@ -1655,5 +1655,18 @@
   "readers": "readers",
   "likes": "likes",
   "AI_PEER_QUOTE_READERS": "{{count}} Douban readers excerpted this passage",
-  "A Douban reader excerpted this passage": "A Douban reader excerpted this passage"
+  "A Douban reader excerpted this passage": "A Douban reader excerpted this passage",
+  "Welcome back": "Welcome back",
+  "AI_RESUME_DAYS": "{{count}} days since you last read",
+  "You were reading": "You were reading",
+  "Your recap": "Your recap",
+  "Key concepts so far": "Key concepts so far",
+  "Still open": "Still open",
+  "Continue where I left off": "Continue where I left off",
+  "Resume card turned off. You can turn it on again in Settings > AI": "Resume card turned off. You can turn it on again in Settings > AI",
+  "Show a recap card when returning to a book after a few days": "Show a recap card when returning to a book after a few days",
+  "My reading notes": "My reading notes",
+  "Export as Markdown": "Export as Markdown",
+  "AI_EXPORT_NOTES_HINT": "Combine your reading goal, guiding questions, chapter recaps, highlights and notes, plus the AI companion's key points, into one Markdown file (no AI calls)",
+  "Export failed": "Export failed"
 }
