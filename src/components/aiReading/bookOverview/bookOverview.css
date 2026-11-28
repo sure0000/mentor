@@ -63,3 +63,17 @@
   white-space: nowrap;
   text-align: right;
 }
+.ai-overview-concept-term {
+  cursor: pointer;
+  border-bottom: 1px dashed currentColor;
+}
+.ai-overview-usages {
+  margin-top: 6px;
+  padding-left: 8px;
+  border-left: 2px solid var(--divider);
+}
+.ai-overview-usage {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 4px;
+}

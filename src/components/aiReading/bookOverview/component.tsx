@@ -20,6 +20,15 @@ import {
   hasAiBackend,
 } from "../../../utils/aiReading/chapterPointsService";
 import { jumpToChapter } from "../../../utils/aiReading/readerAdapter";
+import {
+  ReadingGoals,
+  collectConceptUsages,
+  effectiveAdvice,
+} from "../../../utils/aiReading/readingGoals";
+import { loadReadingGoals } from "../../../utils/aiReading/readingGoalsService";
+import { loadChapterPoints } from "../../../utils/aiReading/chapterPointsService";
+import { loadChapterMarks } from "../../../utils/aiReading/readingMarksService";
+import ReadingGoalsCard from "../readingGoalsCard";
 import "../chapterPoints/chapterPoints.css";
 import "./bookOverview.css";
 
@@ -41,6 +50,10 @@ const BookOverview = ({ index, onBack, onOpenChapter }: BookOverviewProps) => {
     loadBookGuide(index.bookKey)
   );
   const [jobState, setJobState] = useState<GuideJobState | null>(null);
+  const [goals, setGoals] = useState<ReadingGoals | null>(() =>
+    loadReadingGoals(index.bookKey)
+  );
+  const [openConcept, setOpenConcept] = useState("");
 
   useEffect(
     () =>
@@ -144,6 +157,23 @@ const BookOverview = ({ index, onBack, onOpenChapter }: BookOverviewProps) => {
 
   const stale = guide && !isRunning ? isGuideStale(index, guide) : false;
 
+  // F6 概念演变：只读已有的本章要点 / 章节标注缓存，不调用 AI
+  const conceptUsages = (term: string) =>
+    collectConceptUsages(
+      term,
+      (guide?.chapters || []).map((entry) => {
+        const chapter = index.chapters.find(
+          (c) => c.docIndex === entry.docIndex
+        );
+        return {
+          docIndex: entry.docIndex,
+          title: entry.title,
+          points: chapter ? loadChapterPoints(index.bookKey, chapter) : null,
+          marks: chapter ? loadChapterMarks(index.bookKey, chapter) : null,
+        };
+      })
+    );
+
   return (
     <div className="ai-overview-container">
       <div className="ai-points-header">
@@ -168,44 +198,61 @@ const BookOverview = ({ index, onBack, onOpenChapter }: BookOverviewProps) => {
 
       {guide && (
         <div className="ai-points-body">
+          <ReadingGoalsCard
+            index={index}
+            guide={guide}
+            goals={goals}
+            onChange={setGoals}
+            onJump={jump}
+          />
+
           <div className="ai-points-section">
-            <div className="ai-points-label">{t("Main thread of the book")}</div>
+            <div className="ai-points-label">
+              {t("Main thread of the book")}
+            </div>
             <div>{guide.mainline}</div>
           </div>
 
           <div className="ai-points-section">
             <div className="ai-points-label">{t("Chapter map")}</div>
-            {guide.chapters.map((c) => (
-              <div key={c.docIndex} className="ai-overview-chapter">
-                <div className="ai-overview-chapter-head">
-                  <span
-                    className="ai-overview-chapter-title"
-                    onClick={() => jump(c.docIndex)}
-                    title={t("Jump to this chapter")}
-                  >
-                    {c.title}
-                  </span>
-                  {c.advice && (
+            {guide.chapters.map((entry) => {
+              const a = effectiveAdvice(entry.docIndex, guide, goals);
+              const c = { ...entry, advice: a.advice, reason: a.reason };
+              return (
+                <div key={c.docIndex} className="ai-overview-chapter">
+                  <div className="ai-overview-chapter-head">
                     <span
-                      className={"ai-overview-badge ai-overview-badge-" + c.advice}
-                      title={c.reason}
+                      className="ai-overview-chapter-title"
+                      onClick={() => jump(c.docIndex)}
+                      title={t("Jump to this chapter")}
                     >
-                      {c.advice === "core" ? t("Core") : t("Skimmable")}
+                      {c.title}
                     </span>
+                    {c.advice && (
+                      <span
+                        className={
+                          "ai-overview-badge ai-overview-badge-" + c.advice
+                        }
+                        title={c.reason}
+                      >
+                        {c.advice === "core" ? t("Core") : t("Skimmable")}
+                        {a.fromGoal ? " · " + t("for your goal") : ""}
+                      </span>
+                    )}
+                    <span
+                      className="ai-guide-link"
+                      onClick={() => onOpenChapter(c.docIndex)}
+                    >
+                      {t("Reading Companion")}
+                    </span>
+                  </div>
+                  <div className="ai-overview-chapter-summary">{c.summary}</div>
+                  {c.advice && c.reason && (
+                    <div className="ai-guide-hint">{c.reason}</div>
                   )}
-                  <span
-                    className="ai-guide-link"
-                    onClick={() => onOpenChapter(c.docIndex)}
-                  >
-                    {t("Reading Companion")}
-                  </span>
                 </div>
-                <div className="ai-overview-chapter-summary">{c.summary}</div>
-                {c.advice && c.reason && (
-                  <div className="ai-guide-hint">{c.reason}</div>
-                )}
-              </div>
-            ))}
+              );
+            })}
           </div>
 
           {guide.concepts.length > 0 && (
@@ -217,12 +264,48 @@ const BookOverview = ({ index, onBack, onOpenChapter }: BookOverviewProps) => {
                     const first = index.chapters.find(
                       (ch) => ch.docIndex === c.firstDocIndex
                     );
+                    const isOpen = openConcept === c.term;
+                    const usages = isOpen ? conceptUsages(c.term) : [];
                     return (
                       <tr key={i}>
                         <td>
-                          <b>{c.term}</b>
+                          <b
+                            className="ai-overview-concept-term"
+                            onClick={() => setOpenConcept(isOpen ? "" : c.term)}
+                            title={t(
+                              "How this concept develops across chapters"
+                            )}
+                          >
+                            {c.term}
+                          </b>
                         </td>
-                        <td>{c.explanation}</td>
+                        <td>
+                          {c.explanation}
+                          {isOpen && (
+                            <div className="ai-overview-usages">
+                              {usages.length === 0 ? (
+                                <div className="ai-guide-hint">
+                                  {t("AI_CONCEPT_USAGES_EMPTY")}
+                                </div>
+                              ) : (
+                                usages.map((u) => (
+                                  <div
+                                    key={u.docIndex}
+                                    className="ai-overview-usage"
+                                  >
+                                    <span
+                                      className="ai-guide-link"
+                                      onClick={() => jump(u.docIndex)}
+                                    >
+                                      {u.chapterTitle}
+                                    </span>
+                                    <span>{u.explanation}</span>
+                                  </div>
+                                ))
+                              )}
+                            </div>
+                          )}
+                        </td>
                         <td>
                           {first ? (
                             <span
@@ -254,7 +337,9 @@ const BookOverview = ({ index, onBack, onOpenChapter }: BookOverviewProps) => {
           <div className="ai-points-footer">
             <span className="ai-guide-hint">
               {t("Total cost")} {usd(guide.costUsd)}
-              {stale ? " · " + t("Some chapter key points were regenerated") : ""}
+              {stale
+                ? " · " + t("Some chapter key points were regenerated")
+                : ""}
             </span>
             {!isRunning && (
               <span className="ai-guide-link" onClick={handleStart}>

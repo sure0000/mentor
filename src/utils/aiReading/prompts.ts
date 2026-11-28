@@ -10,6 +10,7 @@ export type PromptKey =
   | "chapterPoints"
   | "readingMarks"
   | "bookGuide"
+  | "readingGoals"
   | "bookQa"
   | "companionAssist"
   | "companionRelate"
@@ -86,6 +87,16 @@ export const DEFAULT_PROMPTS: Record<PromptKey, string> = {
     "- 核心概念挑全书最重要的，按本书的用法解释，不要罗列每章的所有术语。",
   ].join("\n"),
 
+  readingGoals: [
+    "你是一位读书教练，帮读者在开读前明确要从这本书里带走什么。你会收到读者的阅读目标、全书导读（主线、各章一句话、核心概念）。",
+    "1. 引导问题：提出 3–5 个读者读完后应能回答的问题，帮助读者带着问题读、聚焦核心。",
+    "   - 问题要具体、指向本书的核心论点或概念，避免「本书讲了什么」这类空泛问题；",
+    "   - 读者写了自己的问题时，至少一个引导问题直接对应它；",
+    "   - 每个问题标出回答它主要依靠的章节 id（1–4 个），只能用输入中给出的 id。",
+    "2. 章节建议：结合读者目标重新判断哪些章节必读（core）、哪些可略读（skim），每条附一句依据；没有明确依据的章节不要列出。",
+    "- 只能依据给出的导读内容，不要引入书外内容。",
+  ].join("\n"),
+
   bookQa: [
     "你是一位读书助手，读者正在读一本书，会问你关于这本书的问题。",
     "你会收到：读者选中的文字（如有）、读者当前所在章节的原文，以及从全书检索到的相关片段。",
@@ -112,6 +123,7 @@ export const PROMPT_PLACEHOLDERS: Record<PromptKey, string[]> = {
   chapterPoints: [],
   readingMarks: [],
   bookGuide: [],
+  readingGoals: [],
   bookQa: [],
   companionAssist: [],
   companionRelate: [],

@@ -344,3 +344,34 @@ AI 类统一走用户选的 AI 后端；云同步只保留 iCloud；官方 TTS �
 
 - 云端数据源里的 `KoodoReader` 目录名、数据库与配置键名：由闭源引擎 `kookit` 决定，改名会读不到已有的云端数据。
 - `package.json` 的 `name` 改为 `mentor` 不影响数据目录（由 `app.setName("Mentor")` 与 `setPath("userData")` 决定）。
+
+## v2 阶段 A：阅读目标、章节预读卡、概念演变（2026-11-28）
+
+设计见 `docs/ai-reading/deep-reading-design.md` §3.1（F1 / F2 / F6）。
+
+### 决策
+
+| # | 决策 | 理由 |
+| --- | --- | --- |
+| A1 | 引导问题基于已有全书导读生成（一次 AI 调用），没有导读时不提供入口 | 导读已含主线、各章一句话与概念，足够支撑；不必再读原文，花费极低 |
+| A2 | 阅读目标的章节建议只覆盖有明确依据的章节，其余回退到原导读建议（`effectiveAdvice`） | 不让模型为凑数改动原建议；界面标注「按你的目标」以区分来源 |
+| A3 | 预读卡只读缓存（导读 / 本章要点 / 阅读目标），不调用 AI；无内容时不显示 | 不打扰没有生成伴读的书；零花费 |
+| A4 | 预读卡默认开启，可在设置或卡片上「不再显示」关闭；同一次打开书期间每章只提示一次 | 默认开启以便试用验证；回翻不重复打扰 |
+| A5 | 前置概念 = 导读核心概念中首次出现在本章之前、且本章原文提到的（规范化后匹配），最多 4 个 | 纯本地判断，可单测 |
+| A6 | 概念演变汇总各章「本章要点」的概念解释，缺失时用术语注脚，每章一条 | 复用已有缓存，无额外调用 |
+| A7 | 阅读目标缓存为 `ai-reading/<bookKey>/goals.json`，导读重新生成后提示更新（按 `guide.createdAt`） | 与现有缓存方式一致；「清除本书 AI 缓存」会一并删除 |
+
+### 对上游文件的修改
+
+| 文件 | 修改 |
+| --- | --- |
+| `src/pages/reader/component.tsx` | 挂载 `<ChapterPreview />`（1 行 + import） |
+| `src/containers/settings/aiSetting/component.tsx` | 预读卡开关；提示词列表新增「阅读目标与引导问题」 |
+| `src/assets/locales/en.json`、`zh-CN.json` | 追加 23 条文案 |
+
+### 新增 / 修改的伴读文件
+
+- 新增 `src/utils/aiReading/readingGoals.ts`（纯逻辑）+ `readingGoals.test.ts`（12 个用例）
+- 新增 `src/utils/aiReading/readingGoalsService.ts`（生成与缓存）
+- 新增 `src/components/aiReading/readingGoalsCard/`、`chapterPreview/`
+- 修改 `bookOverview`（目标卡片、按目标的章节建议、概念演变展开）、`prompts.ts`（`readingGoals`）、`guideNav.ts`（`CHAPTER_PREVIEW_KEY`）

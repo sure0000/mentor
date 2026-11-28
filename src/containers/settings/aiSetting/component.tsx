@@ -10,7 +10,10 @@ import {
 import { useAppStore } from "../../../store/useAppStore";
 import CustomTtsSetting from "../../../components/aiReading/customTtsSetting";
 import SwitchRow from "../../../components/readerSettings/switchRow";
-import { CHAPTER_END_PROMPT_KEY } from "../../../utils/aiReading/guideNav";
+import {
+  CHAPTER_END_PROMPT_KEY,
+  CHAPTER_PREVIEW_KEY,
+} from "../../../utils/aiReading/guideNav";
 import { getPrompt } from "../../../utils/aiReading/aiGateway";
 import {
   DEFAULT_PROMPTS,
@@ -45,6 +48,7 @@ const PROMPT_ITEMS: { type: PromptKey; label: string }[] = [
   { type: "chapterPoints", label: "Key points of this chapter" },
   { type: "readingMarks", label: "Terms and core ideas" },
   { type: "bookGuide", label: "Book overview" },
+  { type: "readingGoals", label: "Reading goal and guiding questions" },
   { type: "companionAssist", label: "Reading aid" },
   { type: "companionRelate", label: "Knowledge links" },
   { type: "companionFurther", label: "Further reading" },
@@ -93,6 +97,9 @@ const AISetting = () => {
   const [isChapterEndPrompt, setIsChapterEndPrompt] = useState(
     ConfigService.getReaderConfig(CHAPTER_END_PROMPT_KEY) === "yes"
   );
+  const [isChapterPreview, setIsChapterPreview] = useState(
+    ConfigService.getReaderConfig(CHAPTER_PREVIEW_KEY) !== "no"
+  );
 
   const provider = findProvider(providerId);
   const isCustom = providerId === "custom";
@@ -122,7 +129,9 @@ const AISetting = () => {
       { key: modelKey, displayName: config.modelName, config },
       "aiModelConfig"
     );
-    MODEL_PURPOSE_KEYS.forEach((k) => ConfigService.setReaderConfig(k, modelKey));
+    MODEL_PURPOSE_KEYS.forEach((k) =>
+      ConfigService.setReaderConfig(k, modelKey)
+    );
     handleFetchPlugins();
   };
 
@@ -357,6 +366,21 @@ const AISetting = () => {
         }}
       />
 
+      <SwitchRow
+        variant="setting"
+        title={t("Show a preview card when entering a new chapter")}
+        isEnabled={isChapterPreview}
+        onClick={() => {
+          const next = !isChapterPreview;
+          setIsChapterPreview(next);
+          ConfigService.setReaderConfig(
+            CHAPTER_PREVIEW_KEY,
+            next ? "yes" : "no"
+          );
+          toast.success(t("Change successful"));
+        }}
+      />
+
       <div className="setting-dialog-new-title">
         <span>{t("More settings")}</span>
         <span
@@ -376,10 +400,7 @@ const AISetting = () => {
               placeholder: provider?.defaultEndpoint || "",
               onChange: setEndpoint,
             })}
-          <div
-            className="setting-dialog-new-title"
-            style={{ fontWeight: 600 }}
-          >
+          <div className="setting-dialog-new-title" style={{ fontWeight: 600 }}>
             {t("Prompt")}
           </div>
           {PROMPT_ITEMS.map((item) => (
