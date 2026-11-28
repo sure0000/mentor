@@ -39,6 +39,7 @@ import {
 import { visibleWhileStreaming } from "../../../utils/aiReading/bookQa";
 import { jumpToQuote } from "../../../utils/aiReading/readerAdapter";
 import QaAnswer from "../qaAnswer";
+import ChapterReflectionCard from "../chapterReflection";
 import { ACTION_LABEL_KEYS, KIND_LABEL_KEYS, ROLE_LABEL_KEYS } from "../readingCompanion/labels";
 import { requestExplain } from "../../../utils/aiReading/guideNav";
 import "../bookGuide/bookGuide.css";
@@ -334,6 +335,12 @@ const ChapterCompanion = ({ index, chapter, focus, onBack }: ChapterCompanionPro
 
       {error && !isRunning && <div className="ai-points-error">{error}</div>}
 
+      {!marks && !isRunning && (
+        <div className="ai-points-body">
+          <ChapterReflectionCard index={index} chapter={chapter} marks={null} onJump={jump} />
+        </div>
+      )}
+
       {marks && !isRunning && (
         <div className="ai-points-body">
           {marks.overview && (
@@ -388,6 +395,7 @@ const ChapterCompanion = ({ index, chapter, focus, onBack }: ChapterCompanionPro
               {t("Regenerate this chapter")}
             </span>
           </div>
+          <ChapterReflectionCard index={index} chapter={chapter} marks={marks} onJump={jump} />
         </div>
       )}
     </div>

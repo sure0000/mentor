@@ -47,3 +47,17 @@ export const subscribeExplain = (listener: ExplainListener) => {
     explainListeners.delete(listener);
   };
 };
+
+// AI 伴读 v2：从读完一章的提示进入「复述本章」。ChapterCompanion 挂载时消费（只消费一次）
+let pendingRecap: number | null = null;
+
+export const requestChapterRecap = (docIndex: number) => {
+  pendingRecap = docIndex;
+  requestOpenChapterPoints(docIndex);
+};
+
+export const takePendingRecap = (docIndex: number) => {
+  if (pendingRecap !== docIndex) return false;
+  pendingRecap = null;
+  return true;
+};

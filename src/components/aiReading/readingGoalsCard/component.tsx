@@ -20,6 +20,10 @@ import {
   generateReadingGoals,
   isGoalsStale,
 } from "../../../utils/aiReading/readingGoalsService";
+import { summarizeGoalProgress } from "../../../utils/aiReading/chapterReflection";
+import { loadAllReflections } from "../../../utils/aiReading/chapterReflectionService";
+import { LEVEL_LABEL_KEYS } from "../readingCompanion/labels";
+import "../chapterReflection/chapterReflection.css";
 import "./readingGoalsCard.css";
 
 interface ReadingGoalsCardProps {
@@ -159,6 +163,8 @@ const ReadingGoalsCard = ({
   }
 
   const stale = isGoalsStale(goals, guide);
+  // F8：各章复述中对引导问题的回答，汇总到每个问题上（只读缓存）
+  const progress = summarizeGoalProgress(goals, loadAllReflections(index));
 
   return (
     <div className="ai-points-section ai-goals-card">
@@ -170,9 +176,31 @@ const ReadingGoalsCard = ({
       )}
       <div className="ai-goals-subtitle">{t("Read with these questions")}</div>
       <ol className="ai-goals-questions">
-        {goals.questions.map((q) => (
+        {goals.questions.map((q, qi) => (
           <li key={q.id}>
-            <div>{q.text}</div>
+            <div>
+              {q.text}{" "}
+              {progress[qi].level !== "none" && (
+                <span
+                  className={
+                    "ai-refl-level ai-refl-level-" + progress[qi].level
+                  }
+                >
+                  {t(LEVEL_LABEL_KEYS[progress[qi].level])}
+                </span>
+              )}
+            </div>
+            {progress[qi].answers.map((a) => (
+              <div key={a.docIndex} className="ai-guide-hint ai-goals-answer">
+                <span
+                  className="ai-guide-link"
+                  onClick={() => onJump(a.docIndex)}
+                >
+                  {a.chapterTitle}
+                </span>
+                ：{a.note}
+              </div>
+            ))}
             {q.docIndexes.length > 0 && (
               <div className="ai-goals-chapters">
                 {q.docIndexes.map((d) => (

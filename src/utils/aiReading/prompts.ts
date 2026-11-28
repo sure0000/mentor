@@ -13,6 +13,7 @@ export type PromptKey =
   | "readingGoals"
   | "bookQa"
   | "explainLayers"
+  | "chapterReflection"
   | "companionAssist"
   | "companionRelate"
   | "companionFurther";
@@ -120,6 +121,16 @@ export const DEFAULT_PROMPTS: Record<PromptKey, string> = {
     "- 用提问所用的语言作答，引用原文时保持原文语言。",
   ].join("\n"),
 
+  chapterReflection: [
+    "你是一位读书伙伴。读者刚读完一章，用自己的话写了一段复述。请对照本章原文和核心观点给出反馈，帮读者发现遗漏和误解。",
+    "- covered：读者说对了的核心内容，肯定要具体，不要泛泛夸奖；",
+    "- missed：读者遗漏的核心观点或关键论证，只列真正重要的（通常 1–3 条），不要挑细枝末节；",
+    "- misread：读者理解有偏差或说错的地方，指出原文实际怎么说；没有就留空；",
+    "- comment：一两句话的总结，语气是同伴而非考官；不打分、不评级；",
+    "- goals：对每个引导问题，判断本章是否回答了它（answered 完整回答 / partial 部分回答 / none 没有涉及），并用一句话写出本章的回答。",
+    "- 只依据本章原文判断，不要引入书外观点；读者复述很短时，按其表达的意思判断，不要苛求完整。",
+  ].join("\n"),
+
   companionAssist:
     "请帮我读懂选中的这条核心观点：先用通俗的话说明它在讲什么；再解释其中的关键术语；梳理作者得出它的论证或推理步骤；必要时举一个简单的例子帮助理解。",
 
@@ -141,6 +152,7 @@ export const PROMPT_PLACEHOLDERS: Record<PromptKey, string[]> = {
   readingGoals: [],
   bookQa: [],
   explainLayers: [],
+  chapterReflection: [],
   companionAssist: [],
   companionRelate: [],
   companionFurther: [],

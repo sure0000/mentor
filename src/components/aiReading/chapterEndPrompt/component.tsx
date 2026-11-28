@@ -12,6 +12,7 @@ import { loadCachedIndex } from "../../../utils/aiReading/bookIndex";
 import { MIN_ANALYZE_CHARS } from "../../../utils/aiReading/bookGuide";
 import {
   CHAPTER_END_PROMPT_KEY,
+  requestChapterRecap,
   requestOpenChapterPoints,
 } from "../../../utils/aiReading/guideNav";
 
@@ -43,18 +44,32 @@ const ChapterEndPrompt = () => {
       if (!finished || finished.text.length < MIN_ANALYZE_CHARS) return;
       toast(
         (tt) => (
-          <span
-            style={{ cursor: "pointer" }}
-            onClick={() => {
-              toast.dismiss(tt.id);
-              requestOpenChapterPoints(prev);
-              handleCompanionPanel(true);
-            }}
-          >
-            {t("Finished")} {finished.title} · <u>{t("Open its reading companion?")}</u>
+          <span>
+            {t("Finished")} {finished.title} ·{" "}
+            <u
+              style={{ cursor: "pointer" }}
+              onClick={() => {
+                toast.dismiss(tt.id);
+                requestOpenChapterPoints(prev);
+                handleCompanionPanel(true);
+              }}
+            >
+              {t("Open its reading companion?")}
+            </u>{" "}
+            ·{" "}
+            <u
+              style={{ cursor: "pointer" }}
+              onClick={() => {
+                toast.dismiss(tt.id);
+                requestChapterRecap(prev);
+                handleCompanionPanel(true);
+              }}
+            >
+              {t("Recap it in your words")}
+            </u>
           </span>
         ),
-        { id: "ai-chapter-end", duration: 6000 }
+        { id: "ai-chapter-end", duration: 8000 }
       );
     };
     return onReaderPositionChange(rendition, onChange);

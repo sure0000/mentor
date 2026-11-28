@@ -50,6 +50,7 @@ const PROMPT_ITEMS: { type: PromptKey; label: string }[] = [
   { type: "bookGuide", label: "Book overview" },
   { type: "readingGoals", label: "Reading goal and guiding questions" },
   { type: "explainLayers", label: "I don't get it (layered explanation)" },
+  { type: "chapterReflection", label: "Chapter recap feedback" },
   { type: "companionAssist", label: "Reading aid" },
   { type: "companionRelate", label: "Knowledge links" },
   { type: "companionFurther", label: "Further reading" },

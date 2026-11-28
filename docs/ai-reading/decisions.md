@@ -417,3 +417,39 @@ AI 类统一走用户选的 AI 后端；云同步只保留 iCloud；官方 TTS �
 
 - 已保存过「自定义弹出菜单」的用户，「没看懂」不会自动出现在菜单中（沿用现有菜单配置逻辑），需在自定义里勾选。
 - 精读模式对 PDF、漫画、PPT 等固定版式不生效。
+
+## v2 阶段 C：章末复述反馈、引导问题进度、划线对比（2026-11-28）
+
+设计见 `docs/ai-reading/deep-reading-design.md` §3.3（F7 / F8 / F9）。
+
+### 决策
+
+| # | 决策 | 理由 |
+| --- | --- | --- |
+| C1 | 复述反馈与引导问题进度合并为一次调用（`chapterReflection`）；没有阅读目标时 `goals` 为空 | 读者主动触发，每章至多一次短调用；设计稿中「无复述时由 readingMarks 附带输出进度」暂不做，避免再改标注 Schema |
+| C2 | 反馈分三类：说对了 / 遗漏了 / 值得再看一眼，加一句同伴口吻的总结；**不打分、不评级** | 需求文档明确不做刷题打卡；措辞避免考试感（「值得再看一眼」而非「错误」） |
+| C3 | 反馈语言跟随读者复述的语言，而非书的语言 | 读英文书的中文读者通常用中文复述 |
+| C4 | 反馈中的原文短引逐条核对，定位成功的可点击跳转，失败的标 ⚠ | 与 v1「论断必须能回指原文」一致 |
+| C5 | 复述在本章伴读未生成时也可用（对照原文）；有伴读时把本章核心主张与核心观点一并交给模型 | 不强制先花钱生成伴读 |
+| C6 | 引导问题进度从各章复述汇总（取各章最高等级），显示在全书导读的引导问题卡片上 | 只读缓存，无额外调用 |
+| C7 | 划线对比纯本地计算：用 store 中已加载的 `reader.highlights` / `reader.notes`（`chapterIndex` 即 `chapterDocIndex`），与本章已定位的核心观点比对 | 不新增数据库访问；比对规则：互相包含或共享 ≥ 8 个规范化字符的连续片段 |
+| C8 | 读完一章的提示（toast）增加「用自己的话复述」，点击后打开伴读面板并聚焦复述输入框 | 复用现有提示入口；仍由「设置 > AI」的同一开关控制 |
+| C9 | 复述缓存为 `ai-reading/<bookKey>/reflections/<docIndex>.json`，章节文本变化后失效 | 与现有缓存方式一致；「清除本书 AI 缓存」会一并删除 |
+
+### 对上游文件的修改
+
+| 文件 | 修改 |
+| --- | --- |
+| `src/containers/settings/aiSetting/component.tsx` | 提示词列表新增「章末复述反馈」 |
+| `src/assets/locales/en.json`、`zh-CN.json` | 追加 22 条文案 |
+
+### 新增 / 修改的伴读文件
+
+- 新增 `src/utils/aiReading/chapterReflection.ts`（纯逻辑）+ `chapterReflection.test.ts`（8 个用例）、`chapterReflectionService.ts`
+- 新增 `src/components/aiReading/chapterReflection/`（划线对比 + 复述 + 反馈）
+- 修改 `chapterCompanion`（挂载复述卡片）、`chapterEndPrompt`（复述入口）、`readingGoalsCard`（引导问题进度）、`labels.ts`（`LEVEL_LABEL_KEYS`）、`prompts.ts`（`chapterReflection`）、`guideNav.ts`（`requestChapterRecap`）
+
+### 已知限制
+
+- 划线对比依赖阅读器已加载的笔记列表（打开书时加载），在其他窗口新增的划线需重新打开书后才计入。
+- PDF 的用户划线文本可能与提取文本存在差异（换行、连字符），对比可能漏判。
