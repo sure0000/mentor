@@ -32,6 +32,20 @@ import type { BookIndex, IndexChapter } from "../../../utils/aiReading/indexText
 import { ACTION_LABEL_KEYS, KIND_LABEL_KEYS } from "../readingCompanion/labels";
 import { errorText } from "../chapterCompanion/component";
 import { requestExplain } from "../../../utils/aiReading/guideNav";
+import { ConfigService } from "../../../assets/lib/kookit-extra-browser.min";
+import { PeerQuotesResult, quotesForChapter } from "../../../utils/aiReading/peerQuotes";
+import {
+  PEER_QUOTES_RENDER_KEY,
+  loadPeerQuotes,
+  notifyPeerQuotesChanged,
+  subscribePeerQuotesChanged,
+} from "../../../utils/aiReading/peerQuotesService";
+import {
+  clearPeerQuotes,
+  hitPeerQuote,
+  renderPeerQuotes,
+} from "../../../utils/aiReading/peerQuotesRenderer";
+import type { LocatedQuote } from "../../../utils/aiReading/peerQuotes";
 import "./readingMarksLayer.css";
 
 /** 书页上点开的注脚卡片 */
@@ -43,6 +57,11 @@ type OpenNote = {
   /** 标注在主窗口中的位置（px） */
   rect: { left: number; top: number; bottom: number };
 };
+
+/** 书页上点开的读者摘录卡片 */
+type OpenPeer = { item: LocatedQuote; rect: { left: number; top: number; bottom: number } };
+
+const isPeerQuotesOn = () => ConfigService.getReaderConfig(PEER_QUOTES_RENDER_KEY) !== "no";
 
 const CARD_WIDTH = 340;
 const CARD_GAP = 8;
@@ -57,14 +76,19 @@ const ReadingMarksLayer = () => {
   const currentBook = useAppStore((s) => s.book.currentBook);
   const handleCompanionPanel = useAppStore((s) => s.handleCompanionPanel);
   const [note, setNote] = useState<OpenNote | null>(null);
+  const [peer, setPeer] = useState<OpenPeer | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
 
   // 卡片打开时：Esc 或点击主窗口其他位置关闭
   useEffect(() => {
-    if (!note) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setNote(null);
+    if (!note && !peer) return;
+    const close = () => {
+      setNote(null);
+      setPeer(null);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
     const onDown = (e: MouseEvent) => {
-      if (!cardRef.current?.contains(e.target as Node)) setNote(null);
+      if (!cardRef.current?.contains(e.target as Node)) close();
     };
     window.addEventListener("keydown", onKey);
     window.addEventListener("mousedown", onDown);
@@ -72,7 +96,7 @@ const ReadingMarksLayer = () => {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("mousedown", onDown);
     };
-  }, [note]);
+  }, [note, peer]);
 
   useEffect(() => {
     const rendition = htmlBook?.rendition;
@@ -94,20 +118,9 @@ const ReadingMarksLayer = () => {
       return docs.slice(0, 1).map((doc) => ({ doc, docIndex: getCurrentDocIndex(rendition) }));
     };
 
-    const onClick = (event: MouseEvent) => {
-      const doc = (event.target as Node | null)?.ownerDocument;
-      if (!doc || doc.getSelection()?.toString().trim()) return;
-      const hit = hitAnnotation(doc, event.clientX, event.clientY);
-      if (!hit) {
-        setNote(null);
-        return;
-      }
-      // 阻止点击翻页（mouseEvent.ts 会跳过 defaultPrevented 的点击）：
-      // 双栏排版下大部分正文落在左右 30% 的翻页区内，不拦截时一点标注就翻页
-      event.preventDefault();
-      const { docIndex, annotation } = hit;
-      // iframe 内坐标 → 主窗口坐标：章节 iframe 可能嵌在引擎的外层 iframe 里，逐层累加偏移
-      const box = annotation.ranges[0]?.getClientRects()[0] || annotation.ranges[0]?.getBoundingClientRect();
+    /** iframe 内的划线 → 主窗口坐标：章节 iframe 可能嵌在引擎的外层 iframe 里，逐层累加偏移 */
+    const toMainRect = (doc: Document, range: Range | undefined, event: MouseEvent) => {
+      const box = range?.getClientRects()[0] || range?.getBoundingClientRect();
       let offX = 0;
       let offY = 0;
       for (let w: Window | null = doc.defaultView; w && w !== window; w = w.parent === w ? null : w.parent) {
@@ -116,22 +129,52 @@ const ReadingMarksLayer = () => {
         offX += frame.left;
         offY += frame.top;
       }
+      return box
+        ? { left: box.left + offX, top: box.top + offY, bottom: box.bottom + offY }
+        : { left: event.clientX, top: event.clientY, bottom: event.clientY };
+    };
+
+    const onClick = (event: MouseEvent) => {
+      const doc = (event.target as Node | null)?.ownerDocument;
+      if (!doc || doc.getSelection()?.toString().trim()) return;
+      // 伴读标注优先；没有命中再看读者摘录
+      const hit = hitAnnotation(doc, event.clientX, event.clientY);
+      const peerHit = hit ? null : hitPeerQuote(doc, event.clientX, event.clientY);
+      if (!hit && !peerHit) {
+        setNote(null);
+        setPeer(null);
+        return;
+      }
+      // 阻止点击翻页（mouseEvent.ts 会跳过 defaultPrevented 的点击）：
+      // 双栏排版下大部分正文落在左右 30% 的翻页区内，不拦截时一点标注就翻页
+      event.preventDefault();
+      if (peerHit) {
+        setNote(null);
+        setPeer({ item: peerHit.quote.item, rect: toMainRect(doc, peerHit.quote.ranges[0], event) });
+        return;
+      }
+      const { docIndex, annotation } = hit!;
+      setPeer(null);
       setNote({
         docIndex,
         key: annotation.key,
         num: annotation.index + 1,
         item: annotation.item,
-        rect: box
-          ? { left: box.left + offX, top: box.top + offY, bottom: box.bottom + offY }
-          : { left: event.clientX, top: event.clientY, bottom: event.clientY },
+        rect: toMainRect(doc, annotation.ranges[0], event),
       });
     };
 
-    const onKeyInBook = (e: KeyboardEvent) => e.key === "Escape" && setNote(null);
+    const onKeyInBook = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setNote(null);
+      setPeer(null);
+    };
 
     // 翻页时不重复读盘：索引与各章标注缓存在闭包里，标注变化时失效
     let index: BookIndex | null = null;
     const marksCache = new Map<number, ChapterMarks | null>();
+    // 读者摘录（E2）：undefined = 尚未读取
+    let peerQuotes: PeerQuotesResult | null | undefined;
     const getMarks = (chapter: IndexChapter) => {
       if (!marksCache.has(chapter.docIndex)) {
         marksCache.set(chapter.docIndex, loadChapterMarks(currentBook.key, chapter));
@@ -141,26 +184,40 @@ const ReadingMarksLayer = () => {
 
     const render = () => {
       const scope = getMarksRenderScope();
-      if (scope !== "off" && !index) index = loadCachedIndex(currentBook);
+      const peerOn = isPeerQuotesOn();
+      if ((scope !== "off" || peerOn) && !index) index = loadCachedIndex(currentBook);
+      if (peerOn && index && peerQuotes === undefined) peerQuotes = loadPeerQuotes(index);
       // 「仅本章」：面板里打开的章节；没打开时为正在读的章节
       const focused = getFocusedDocIndex();
       const target = focused >= 0 ? focused : getCurrentDocIndex(rendition);
       for (const { doc, docIndex } of docsWithIndex()) {
+        // 读者摘录与伴读标注各自独立开关
+        const chapterQuotes = peerOn && peerQuotes ? quotesForChapter(peerQuotes, docIndex) : [];
+        if (chapterQuotes.length) {
+          try {
+            renderPeerQuotes(doc, docIndex, chapterQuotes, String(peerQuotes!.createdAt));
+          } catch (e) {
+            console.warn("AI peer quotes render failed", e);
+          }
+        } else {
+          clearPeerQuotes(doc);
+        }
         const chapter = scope === "off" ? undefined : index?.chapters.find((c) => c.docIndex === docIndex);
         const marks =
           chapter && (scope === "book" || target === docIndex) ? getMarks(chapter) : null;
         if (!chapter || !marks) {
           clearMarks(doc);
-          continue;
+        } else {
+          try {
+            // PDF 等固定版式的文字层透明，改文字颜色会显形重影，不做淡化
+            renderMarks(doc, marks, chapterParagraphs(chapter), {
+              dim: isFocusMode() && !isPaginatedBook(currentBook),
+            });
+          } catch (e) {
+            console.warn("AI reading marks render failed", e);
+          }
         }
-        try {
-          // PDF 等固定版式的文字层透明，改文字颜色会显形重影，不做淡化
-          renderMarks(doc, marks, chapterParagraphs(chapter), {
-            dim: isFocusMode() && !isPaginatedBook(currentBook),
-          });
-        } catch (e) {
-          console.warn("AI reading marks render failed", e);
-        }
+        if (!chapterQuotes.length && !marks) continue;
         if (!boundDocs.has(doc)) {
           boundDocs.add(doc);
           // 捕获阶段：先于引擎在 document 上冒泡阶段注册的翻页监听执行
@@ -178,7 +235,10 @@ const ReadingMarksLayer = () => {
     };
     schedule();
     const offPos = onReaderPositionChange(rendition, schedule);
-    const closeNote = () => setNote(null);
+    const closeNote = () => {
+      setNote(null);
+      setPeer(null);
+    };
     rendition.on("page-changed", closeNote);
     const offTasks = subscribeChapterTasks((task) => {
       if (task.bookKey !== currentBook.key) return;
@@ -193,20 +253,73 @@ const ReadingMarksLayer = () => {
       marksCache.clear();
       schedule();
     });
+    const offPeer = subscribePeerQuotesChanged((key) => {
+      if (key && key !== currentBook.key) return;
+      peerQuotes = undefined;
+      schedule();
+    });
     return () => {
       if (timer) clearTimeout(timer);
       offPos();
       rendition.off?.("page-changed", closeNote);
       offMarks();
+      offPeer();
       offTasks();
       for (const { doc } of docsWithIndex()) {
         clearMarks(doc);
+        clearPeerQuotes(doc);
         doc.removeEventListener("click", onClick, true);
         doc.removeEventListener("keydown", onKeyInBook);
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [htmlBook, currentBook?.key]);
+  if (peer) {
+    const vh = window.innerHeight;
+    const width = 280;
+    const top = Math.min(Math.max(peer.rect.bottom, 12) + CARD_GAP, vh - 120);
+    const left = Math.max(12, Math.min(peer.rect.left, window.innerWidth - width - 12));
+    return (
+      <div
+        ref={cardRef}
+        className="ai-note-card ai-note-card-peer"
+        style={{ left, top, width }}
+        role="dialog"
+        aria-label={t("Reader quotes")}
+      >
+        <div className="ai-note-card-head">
+          <span className="ai-note-card-badge ai-note-card-badge-peer">{t("Reader opinions")}</span>
+          <span className="ai-note-card-spacer"></span>
+          <span
+            className="icon-close ai-note-card-close"
+            title={t("Close") + " (Esc)"}
+            aria-label={t("Close")}
+            onClick={() => setPeer(null)}
+          ></span>
+        </div>
+        <div className="ai-note-card-body">
+          {peer.item.readers > 1
+            ? t("AI_PEER_QUOTE_READERS", { count: peer.item.readers })
+            : t("A Douban reader excerpted this passage")}
+          {peer.item.likes > 0 ? ` · ${peer.item.likes} ${t("likes")}` : ""}
+        </div>
+        <div className="ai-note-card-foot">
+          <span className="ai-note-card-spacer"></span>
+          <span
+            className="ai-note-card-link"
+            onClick={() => {
+              ConfigService.setReaderConfig(PEER_QUOTES_RENDER_KEY, "no");
+              notifyPeerQuotesChanged(currentBook.key);
+              setPeer(null);
+            }}
+          >
+            {t("Hide reader quotes")}
+          </span>
+        </div>
+      </div>
+    );
+  }
+
   if (!note) return null;
 
   const openInPanel = (action?: CompanionAction) => {

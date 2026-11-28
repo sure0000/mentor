@@ -194,7 +194,7 @@ export const renderMarks = (
 /** 点到划线的容差（px）：下划线画在文字下方几像素处 */
 const HIT_SLOP = 4;
 
-const rectHit = (r: Range, x: number, y: number) => {
+export const rectHit = (r: Range, x: number, y: number) => {
   try {
     for (const rect of Array.from(r.getClientRects())) {
       if (

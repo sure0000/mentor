@@ -1637,5 +1637,19 @@
   "ratings": "人评价",
   "Based on": "依据",
   "reviews": "篇书评",
-  "short comments": "条短评"
+  "short comments": "条短评",
+  "Reader quotes": "读者摘录",
+  "Fetching reader quotes": "正在获取读者摘录",
+  "AI_PEER_QUOTES_INTRO": "获取豆瓣读者摘录过的原文句子，在书中找到对应位置并用青色虚线标出。只做文本比对，不调用 AI。",
+  "Fetch reader quotes": "获取读者摘录",
+  "AI_PEER_QUOTES_STATS": "{{total}} 条摘录中有 {{located}} 条在书中找到，共 {{places}} 处",
+  "AI_PEER_QUOTES_SKIPPED": "{{count}} 条与本书语言不同，已跳过",
+  "AI_PEER_QUOTES_OTHER_LANGUAGE": "大部分读者摘录与本书语言不同（例如读原版书时摘录的是译本），无法在书中定位。",
+  "AI_PEER_QUOTES_NONE_LOCATED": "没有在书中找到读者摘录的句子，可能是版本或译本不一致，可以换一个版本试试。",
+  "Hide reader quotes": "隐藏读者摘录",
+  "Show reader quotes on the page": "在书页上显示读者摘录",
+  "readers": "位读者",
+  "likes": "赞",
+  "AI_PEER_QUOTE_READERS": "{{count}} 位豆瓣读者摘录过这段话",
+  "A Douban reader excerpted this passage": "有豆瓣读者摘录过这段话"
 }

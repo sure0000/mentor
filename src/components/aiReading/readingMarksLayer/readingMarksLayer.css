@@ -51,6 +51,12 @@
 .ai-note-card-hard {
   border-top-color: rgb(140, 70, 200);
 }
+.ai-note-card-peer {
+  border-top-color: rgb(0, 150, 160);
+}
+.ai-note-card-badge-peer {
+  background: rgb(0, 150, 160);
+}
 .ai-note-card-num {
   font-size: 12px;
   color: var(--text-weak);

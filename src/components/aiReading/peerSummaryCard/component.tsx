@@ -26,6 +26,15 @@ import {
   hasAiBackend,
 } from "../../../utils/aiReading/chapterPointsService";
 import { errorText } from "../chapterCompanion/component";
+import { ConfigService } from "../../../assets/lib/kookit-extra-browser.min";
+import { PeerQuotesResult } from "../../../utils/aiReading/peerQuotes";
+import {
+  PEER_QUOTES_RENDER_KEY,
+  generatePeerQuotes,
+  loadPeerQuotes,
+  notifyPeerQuotesChanged,
+} from "../../../utils/aiReading/peerQuotesService";
+import { jumpToQuote } from "../../../utils/aiReading/readerAdapter";
 import "../readingGoalsCard/readingGoalsCard.css";
 import "../chapterPreview/chapterPreview.css";
 import "./peerSummaryCard.css";
@@ -46,8 +55,12 @@ const PHASE_LABEL_KEYS: Record<PeerJobProgress["phase"], string> = {
   comments: "Fetching short comments",
   reviews: "Fetching reviews",
   fulltext: "Fetching full reviews",
+  quotes: "Fetching reader quotes",
   summary: "Summarizing",
 };
+
+/** 面板里列出的读者摘录条数（按点赞排序） */
+const QUOTES_SHOWN = 8;
 
 /**
  * AI 伴读 v2：读者视角摘要（F12）。在全书导读中折叠显示，展开后才可能请求豆瓣；
@@ -56,7 +69,14 @@ const PHASE_LABEL_KEYS: Record<PeerJobProgress["phase"], string> = {
 const PeerSummaryCard = ({ index, onJump }: PeerSummaryCardProps) => {
   const { t } = useTranslation();
   const currentBook = useAppStore((s) => s.book.currentBook);
+  const htmlBook = useAppStore((s) => s.reader.htmlBook);
   const [isOpen, setIsOpen] = useState(false);
+  const [quotes, setQuotes] = useState<PeerQuotesResult | null>(() =>
+    loadPeerQuotes(index)
+  );
+  const [quotesOnPage, setQuotesOnPage] = useState(
+    () => ConfigService.getReaderConfig(PEER_QUOTES_RENDER_KEY) !== "no"
+  );
   const [summary, setSummary] = useState<PeerSummary | null>(() =>
     loadPeerSummary(index.bookKey)
   );
@@ -137,12 +157,127 @@ const PeerSummaryCard = ({ index, onJump }: PeerSummaryCardProps) => {
     }
   };
 
+  // E2：读者摘录只做文本比对，不需要 AI 服务
+  const handleQuotes = async (src: PeerSource) => {
+    setError("");
+    abort.current = new AbortController();
+    setProgress({ phase: "quotes", done: 0, total: 1 });
+    try {
+      const next = await generatePeerQuotes({
+        index,
+        source: src,
+        signal: abort.current.signal,
+        onProgress: setProgress,
+      });
+      setQuotes(next);
+      if (next.located.length === 0) {
+        toast(
+          next.stats.otherLanguage > next.stats.total / 2
+            ? t("AI_PEER_QUOTES_OTHER_LANGUAGE")
+            : t("AI_PEER_QUOTES_NONE_LOCATED")
+        );
+      }
+    } catch (e) {
+      const cancelled = e instanceof DOMException && e.name === "AbortError";
+      if (!cancelled) setError(describeError(e));
+    } finally {
+      abort.current = null;
+      setProgress(null);
+    }
+  };
+
+  const toggleQuotesOnPage = () => {
+    const next = !quotesOnPage;
+    setQuotesOnPage(next);
+    ConfigService.setReaderConfig(PEER_QUOTES_RENDER_KEY, next ? "yes" : "no");
+    notifyPeerQuotesChanged(index.bookKey);
+  };
+
+  const jumpToPeerQuote = async (docIndex: number, text: string) => {
+    const chapter = index.chapters.find((c) => c.docIndex === docIndex);
+    if (!chapter || !htmlBook?.rendition) return;
+    try {
+      const how = await jumpToQuote(
+        htmlBook.rendition,
+        { docIndex, title: chapter.title, href: chapter.href },
+        text
+      );
+      if (how === "chapter")
+        toast(t("Jumped to the chapter; exact paragraph not found"));
+    } catch (e) {
+      toast.error(t("Jump failed"));
+    }
+  };
+
   const handleConfirm = (book: DoubanBook) => {
     const src = savePeerSource(index.bookKey, book);
     setSource(src);
     setCandidates(null);
-    handleGenerate(src);
+    // 换了版本：旧的摘录定位结果作废
+    setQuotes(null);
+    if (hasAiBackend()) handleGenerate(src);
   };
+
+  const renderQuotes = (src: PeerSource) => (
+    <div className="ai-peer-group ai-peer-quotes">
+      <div className="ai-preview-label">{t("Reader quotes")}</div>
+      {!quotes ? (
+        <div className="ai-goals-actions">
+          <span className="ai-guide-hint">{t("AI_PEER_QUOTES_INTRO")}</span>
+          <span className="ai-guide-link" onClick={() => handleQuotes(src)}>
+            {t("Fetch reader quotes")}
+          </span>
+        </div>
+      ) : (
+        <>
+          <div className="ai-goals-actions">
+            <span className="ai-guide-hint">
+              {t("AI_PEER_QUOTES_STATS", {
+                located: quotes.stats.located,
+                total: quotes.stats.total,
+                places: quotes.located.length,
+              })}
+              {quotes.stats.otherLanguage > 0
+                ? " · " +
+                  t("AI_PEER_QUOTES_SKIPPED", {
+                    count: quotes.stats.otherLanguage,
+                  })
+                : ""}
+            </span>
+          </div>
+          {quotes.located.slice(0, QUOTES_SHOWN).map((q) => (
+            <div
+              key={`${q.docIndex}:${q.para}`}
+              className="ai-peer-quote"
+              onClick={() => jumpToPeerQuote(q.docIndex, q.text)}
+              title={t("Jump to this passage")}
+            >
+              <span className="ai-peer-quote-meta">
+                {titleOf(q.docIndex)}
+                {q.readers > 1 ? ` · ${q.readers} ${t("readers")}` : ""}
+                {q.likes > 0 ? ` · ${q.likes} ${t("likes")}` : ""}
+              </span>
+              <span className="ai-peer-quote-text">
+                {q.text.length > 80 ? q.text.slice(0, 80) + "…" : q.text}
+              </span>
+            </div>
+          ))}
+          <div className="ai-goals-actions">
+            {quotes.located.length > 0 && (
+              <span className="ai-guide-link" onClick={toggleQuotesOnPage}>
+                {quotesOnPage
+                  ? t("Hide reader quotes")
+                  : t("Show reader quotes on the page")}
+              </span>
+            )}
+            <span className="ai-guide-link" onClick={() => handleQuotes(src)}>
+              {t("Refresh")}
+            </span>
+          </div>
+        </>
+      )}
+    </div>
+  );
 
   const stop = () => {
     abort.current?.abort();
@@ -228,6 +363,7 @@ const PeerSummaryCard = ({ index, onJump }: PeerSummaryCardProps) => {
               </span>
             )}
           </div>
+          {source && renderQuotes(source)}
         </>
       );
     }
@@ -285,6 +421,7 @@ const PeerSummaryCard = ({ index, onJump }: PeerSummaryCardProps) => {
             {t("Change edition")}
           </span>
         </div>
+        {renderQuotes(summary.source)}
       </>
     );
   };

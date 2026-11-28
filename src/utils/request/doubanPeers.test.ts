@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import {
   parseDoubanComments,
+  parseDoubanQuotes,
   parseDoubanReviews,
   parseReviewFull,
 } from "./doubanPeers";
@@ -200,5 +201,91 @@ describe("parseReviewFull", () => {
   it("tolerates bad input", () => {
     expect(parseReviewFull(null)).toBe("");
     expect(parseReviewFull({ body: 1 })).toBe("");
+  });
+});
+
+const QUOTES = `<div class="blockquote-list"><ul><li>
+          <figure>
+            斯洛维克想摆脱专家对风险判断的绝对控制，因此他对专家的理论依据——风险是客观的——发起了挑战。
+“风险界定是一种权力运作。” (<a href="https://book.douban.com/annotation/19841124/">查看原文</a>)
+
+            <div class="blockquote-extra">
+              <div class='blockquote-meta'>
+                <a href="https://www.douban.com/people/u/" class="author-avatar">
+                  <img width="20" height="20" src="">
+                </a>
+                <a class="author-name" href="https://www.douban.com/people/u/">u</a>
+                  <span>54赞</span>
+                <datetime>2012-07-22 18:18:16</datetime>
+              </div>
+
+              
+              <figcaption title="引自章节：第13章 焦虑情绪与风险政策的设计">
+                —— 引自章节：第13章 焦虑情绪与风险政策的设计
+              </figcaption>
+            </div>
+          </figure>
+        </li><li>
+          <figure>
+            简单说来，如果你听从自己的直觉，就常常会因为把随机事件看做是有规律的事件而犯错。我们都非常愿意相信生活中大多数事情并不是随机的。 (<a href="https://book.douban.com/annotation/19840948/">查看原文</a>)
+
+            <div class="blockquote-extra">
+              <div class='blockquote-meta'>
+                <a href="https://www.douban.com/people/u/" class="author-avatar">
+                  <img width="20" height="20" src="">
+                </a>
+                <a class="author-name" href="https://www.douban.com/people/u/">u</a>
+                  <span>1回复</span>
+                  <span>16赞</span>
+                <datetime>2012-07-22 18:07:40</datetime>
+              </div>
+
+              
+              <figcaption title="引自第99页">
+                —— 引自第99页
+              </figcaption>
+            </div>
+          </figure>
+        </li><li>
+          <figure>
+            当今世界，将效用层叠发挥到极致的人最有可能是那些恐怖分子。除了几次可怕的事件，比如911事件，恐怖袭击导致的死亡人数与其他死亡原因相比是非常小的。即使在恐怖活动猖獗的国家，比如以色列，每周的死亡人数也远不及交通事故死亡的人数多。
+
+概率忽视和效用层叠的不同在于两种发现的可得性和呈现到脑中的轻松度和概率。媒体不断重复的可怕画面可使每个人处于崩溃的边缘。我们都有这样的体验，想劝自己冷静下来是非常难的。恐怖主义是直接和系统1对话的。 (<a href="https://book.douban.com/annotation/27389384/">查看原文</a>)
+
+            <div class="blockquote-extra">
+              <div class='blockquote-meta'>
+                <a href="https://www.douban.com/people/u/" class="author-avatar">
+                  <img width="20" height="20" src="">
+                </a>
+                <a class="author-name" href="https://www.douban.com/people/u/">u</a>
+                  <span>4回复</span>
+                  <span>19赞</span>
+                <datetime>2013-07-02 15:45:22</datetime>
+              </div>
+
+              
+              <figcaption title="引自章节：看完这段话我就支持斯诺登了！">
+                —— 引自章节：看完这段话我就支持斯诺登了！
+              </figcaption>
+            </div>
+          </figure>
+        </li></ul></div>`;
+
+describe("parseDoubanQuotes", () => {
+  it("reads text with line breaks, likes and chapter hints", () => {
+    const list = parseDoubanQuotes(QUOTES);
+    expect(list).toHaveLength(3);
+    expect(list[0].text.split("\n")).toEqual([
+      "斯洛维克想摆脱专家对风险判断的绝对控制，因此他对专家的理论依据——风险是客观的——发起了挑战。",
+      "“风险界定是一种权力运作。”",
+    ]);
+    expect(list[0]).toMatchObject({
+      likes: 54,
+      chapterHint: "引自章节：第13章 焦虑情绪与风险政策的设计",
+    });
+    expect(list[0].text).not.toContain("查看原文");
+    expect(list[1]).toMatchObject({ likes: 16, chapterHint: "引自第99页" });
+    // 「4回复 19赞」：取赞数，不取回复数
+    expect(list[2].likes).toBe(19);
   });
 });

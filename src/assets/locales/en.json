@@ -1641,5 +1641,19 @@
   "ratings": "ratings",
   "Based on": "Based on",
   "reviews": "reviews",
-  "short comments": "short comments"
+  "short comments": "short comments",
+  "Reader quotes": "Reader quotes",
+  "Fetching reader quotes": "Fetching reader quotes",
+  "AI_PEER_QUOTES_INTRO": "Fetch passages that Douban readers excerpted, find them in this book and mark them with a teal dashed underline. Text matching only, no AI.",
+  "Fetch reader quotes": "Fetch reader quotes",
+  "AI_PEER_QUOTES_STATS": "{{located}} of {{total}} quotes found in the book, {{places}} places",
+  "AI_PEER_QUOTES_SKIPPED": "{{count}} in another language skipped",
+  "AI_PEER_QUOTES_OTHER_LANGUAGE": "Most reader quotes are in a different language from this book (e.g. quoted from a translation), so they can't be located.",
+  "AI_PEER_QUOTES_NONE_LOCATED": "None of the reader quotes were found in this book. The edition or translation may differ — try another edition.",
+  "Hide reader quotes": "Hide reader quotes",
+  "Show reader quotes on the page": "Show reader quotes on the page",
+  "readers": "readers",
+  "likes": "likes",
+  "AI_PEER_QUOTE_READERS": "{{count}} Douban readers excerpted this passage",
+  "A Douban reader excerpted this passage": "A Douban reader excerpted this passage"
 }

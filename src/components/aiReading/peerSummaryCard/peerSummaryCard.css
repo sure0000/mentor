@@ -64,3 +64,22 @@
 .ai-peer-candidate-title {
   font-weight: 600;
 }
+.ai-peer-quotes {
+  border-left-color: rgb(0, 150, 160);
+}
+.ai-peer-quote {
+  display: flex;
+  flex-direction: column;
+  margin: 4px 0;
+  cursor: pointer;
+}
+.ai-peer-quote:hover .ai-peer-quote-text {
+  text-decoration: underline dashed rgba(0, 150, 160, 0.75);
+}
+.ai-peer-quote-meta {
+  font-size: 11px;
+  color: var(--text-weak);
+}
+.ai-peer-quote-text {
+  font-size: 13px;
+}

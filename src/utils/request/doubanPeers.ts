@@ -104,10 +104,80 @@ const fetchPage = async (url: string, signal?: AbortSignal) => {
 };
 
 export interface PeerFetchProgress {
-  phase: "comments" | "reviews" | "fulltext";
+  phase: "comments" | "reviews" | "fulltext" | "quotes";
   done: number;
   total: number;
 }
+
+export interface PeerQuote {
+  id: string;
+  /** 摘录正文（保留换行，便于拆成片段定位） */
+  text: string;
+  likes: number;
+  /** 摘录者填写的出处：「引自章节：…」或「引自第 N 页」，常被乱填，只作参考 */
+  chapterHint: string;
+}
+
+/** 原文摘录：按热度取前若干页（实测 start=200 仍可匿名访问，这里只取前 100 条） */
+export const MAX_QUOTES = 100;
+const QUOTES_PAGE = 20;
+
+export const parseDoubanQuotes = (html: string): PeerQuote[] =>
+  Array.from(parseHtml(html).querySelectorAll(".blockquote-list figure"))
+    .map((fig, i) => {
+      const extra = fig.querySelector(".blockquote-extra");
+      const link = fig.querySelector('a[href*="/annotation/"]');
+      const id =
+        link?.getAttribute("href")?.match(/annotation\/(\d+)/)?.[1] || "";
+      // 正文 = figure 中 .blockquote-extra 之前的文本，去掉「(查看原文)」
+      const clone = fig.cloneNode(true) as Element;
+      clone.querySelector(".blockquote-extra")?.remove();
+      const text = (clone.textContent || "")
+        .replace(/\(\s*查看原文\s*\)\s*$/, "")
+        .split(/\n/)
+        .map((l) => clean(l))
+        .filter(Boolean)
+        .join("\n");
+      const likes = parseCount(
+        extra
+          ?.querySelector(".blockquote-meta")
+          ?.textContent?.match(/(\d+)\s*赞/)?.[0]
+      );
+      const chapterHint = clean(
+        extra?.querySelector("figcaption")?.textContent
+      ).replace(/^——\s*/, "");
+      return { id: id ? `${id}-${i}` : String(i), text, likes, chapterHint };
+    })
+    .filter((q) => q.text);
+
+/** 抓取原文摘录（按热度）。被拒绝时返回已取到的部分；第一页即被拒绝抛 PeerAccessLimitedError */
+export const fetchDoubanQuotes = async (
+  subjectId: string,
+  options: {
+    signal?: AbortSignal;
+    onProgress?: (p: PeerFetchProgress) => void;
+  } = {}
+): Promise<PeerQuote[]> => {
+  if (!/^\d+$/.test(subjectId)) throw new Error("invalid-subject");
+  const quotes: PeerQuote[] = [];
+  for (let start = 0; start < MAX_QUOTES; start += QUOTES_PAGE) {
+    options.onProgress?.({ phase: "quotes", done: start, total: MAX_QUOTES });
+    const res = await fetchPage(
+      `${DOUBAN_BOOK_HOST}/subject/${subjectId}/blockquotes?sort=score&start=${start}`,
+      options.signal
+    );
+    if (!res.ok) {
+      if (start === 0 && (res.status === 403 || res.status === 418))
+        throw new PeerAccessLimitedError();
+      if (start === 0) throw new Error(`HTTP ${res.status}`);
+      break;
+    }
+    const page = parseDoubanQuotes(await res.text());
+    if (page.length === 0) break;
+    quotes.push(...page.map((q, i) => ({ ...q, id: `${start + i}:${q.id}` })));
+  }
+  return quotes;
+};
 
 /**
  * 抓取一本书的短评与书评。第一页就被拒绝（403）时抛 PeerAccessLimitedError；
