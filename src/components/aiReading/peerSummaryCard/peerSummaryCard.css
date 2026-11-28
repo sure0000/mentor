@@ -1,0 +1,66 @@
+.ai-peer-card {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px dashed var(--divider);
+}
+.ai-peer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  user-select: none;
+}
+/* 与书中内容、AI 解释区分：读者观点有单独标识 */
+.ai-peer-badge {
+  font-size: 11px;
+  font-weight: normal;
+  padding: 0 6px;
+  border-radius: 8px;
+  border: 1px solid rgb(0, 150, 160);
+  color: rgb(0, 150, 160);
+}
+.ai-peer-overall {
+  margin: 6px 0;
+}
+.ai-peer-group {
+  margin-top: 8px;
+  padding-left: 8px;
+  border-left: 3px solid var(--divider);
+}
+.ai-peer-gains {
+  border-left-color: rgb(40, 160, 90);
+}
+.ai-peer-difficulties {
+  border-left-color: rgb(140, 70, 200);
+}
+.ai-peer-controversies {
+  border-left-color: rgb(220, 120, 20);
+}
+.ai-peer-misreadings {
+  border-left-color: rgb(200, 60, 60);
+}
+.ai-peer-point {
+  margin: 4px 0 6px;
+}
+.ai-peer-example {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--text-weak);
+  font-style: italic;
+}
+.ai-peer-candidates {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ai-peer-candidate {
+  padding: 6px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.ai-peer-candidate:hover {
+  background: var(--hover-bg);
+}
+.ai-peer-candidate-title {
+  font-weight: 600;
+}

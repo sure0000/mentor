@@ -14,6 +14,7 @@ export type PromptKey =
   | "bookQa"
   | "explainLayers"
   | "chapterReflection"
+  | "peerSummary"
   | "companionAssist"
   | "companionRelate"
   | "companionFurther";
@@ -131,6 +132,16 @@ export const DEFAULT_PROMPTS: Record<PromptKey, string> = {
     "- 只依据本章原文判断，不要引入书外观点；读者复述很短时，按其表达的意思判断，不要苛求完整。",
   ].join("\n"),
 
+  peerSummary: [
+    "你是一位读书顾问。下面是豆瓣读者对一本书的书评和短评，请帮正在读这本书的人了解「别人是怎么读这本书的」。",
+    "- gains（共识收获）：多位读者都认可的价值、观点或章节；只有一两个人提到的不算共识；",
+    "- difficulties（常见难点）：读者反映看不懂、读不下去、需要反复读的地方，尽量对应到具体章节；",
+    "- controversies（主要争议）：对论证、证据、结论、写法或翻译的批评与分歧，正反两面都要客观呈现；",
+    "- misreadings（常见误读）：评论中与书中实际观点明显不符的理解，并说明书里实际怎么说；没有把握就不要列；",
+    "- overall：一句话概括读者整体评价。",
+    "规则：只依据给出的评论归纳，不要加入你自己对这本书的评价；每条附 1–2 句逐字摘录的代表性评论；没有就留空，不要凑数。",
+  ].join("\n"),
+
   companionAssist:
     "请帮我读懂选中的这条核心观点：先用通俗的话说明它在讲什么；再解释其中的关键术语；梳理作者得出它的论证或推理步骤；必要时举一个简单的例子帮助理解。",
 
@@ -153,6 +164,7 @@ export const PROMPT_PLACEHOLDERS: Record<PromptKey, string[]> = {
   bookQa: [],
   explainLayers: [],
   chapterReflection: [],
+  peerSummary: [],
   companionAssist: [],
   companionRelate: [],
   companionFurther: [],

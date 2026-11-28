@@ -29,6 +29,7 @@ import { loadReadingGoals } from "../../../utils/aiReading/readingGoalsService";
 import { loadChapterPoints } from "../../../utils/aiReading/chapterPointsService";
 import { loadChapterMarks } from "../../../utils/aiReading/readingMarksService";
 import ReadingGoalsCard from "../readingGoalsCard";
+import PeerSummaryCard from "../peerSummaryCard";
 import "../chapterPoints/chapterPoints.css";
 import "./bookOverview.css";
 
@@ -347,6 +348,12 @@ const BookOverview = ({ index, onBack, onOpenChapter }: BookOverviewProps) => {
               </span>
             )}
           </div>
+        </div>
+      )}
+
+      {!isRunning && (
+        <div className="ai-points-body">
+          <PeerSummaryCard index={index} onJump={jump} />
         </div>
       )}
     </div>
