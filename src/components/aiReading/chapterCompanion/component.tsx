@@ -35,9 +35,15 @@ import {
   RunningTask,
   AI_TASK_ERROR_KEYS,
   hasAiBackend,
+  loadChapterPoints,
 } from "../../../utils/aiReading/chapterPointsService";
 import { visibleWhileStreaming } from "../../../utils/aiReading/bookQa";
-import { jumpToQuote } from "../../../utils/aiReading/readerAdapter";
+import { jumpToChapter, jumpToQuote } from "../../../utils/aiReading/readerAdapter";
+import { buildChapterPreview } from "../../../utils/aiReading/readingGoals";
+import { loadBookGuide } from "../../../utils/aiReading/bookGuideService";
+import { loadReadingGoals } from "../../../utils/aiReading/readingGoalsService";
+import { loadPeerSummary } from "../../../utils/aiReading/peerSummaryService";
+import { difficultiesForChapter } from "../../../utils/aiReading/peerSummary";
 import QaAnswer from "../qaAnswer";
 import ChapterReflectionCard from "../chapterReflection";
 import ChapterPeers from "../chapterPeers";
@@ -45,6 +51,8 @@ import { ACTION_LABEL_KEYS, KIND_LABEL_KEYS, ROLE_LABEL_KEYS } from "../readingC
 import { requestExplain } from "../../../utils/aiReading/guideNav";
 import "../bookGuide/bookGuide.css";
 import "../chapterPoints/chapterPoints.css";
+import "../chapterPreview/chapterPreview.css";
+import "../peerSummaryCard/peerSummaryCard.css";
 import "../readingCompanion/readingCompanion.css";
 
 interface ChapterCompanionProps {
@@ -52,7 +60,6 @@ interface ChapterCompanionProps {
   chapter: IndexChapter;
   /** 从书页点击进入时要展开的标注（annotationKey）与功能 */
   focus?: { annotation: string; action?: CompanionAction } | null;
-  onBack?: () => void;
 }
 
 const usage = (m: ChapterMarks) =>
@@ -85,7 +92,7 @@ export const KindCounts = ({ marks }: { marks: ChapterMarks }) => {
 };
 
 /** AI 伴读：一章的术语 / 核心观点标注、注脚与核心观点的进一步功能 */
-const ChapterCompanion = ({ index, chapter, focus, onBack }: ChapterCompanionProps) => {
+const ChapterCompanion = ({ index, chapter, focus }: ChapterCompanionProps) => {
   const { t } = useTranslation();
   const currentBook = useAppStore((s) => s.book.currentBook);
   const htmlBook = useAppStore((s) => s.reader.htmlBook);
@@ -290,96 +297,158 @@ const ChapterCompanion = ({ index, chapter, focus, onBack }: ChapterCompanionPro
 
   const unverified = marks ? marks.annotations.filter((a) => !a.verified).length : 0;
 
-  return (
-    <div className="ai-points-container">
-      <div className="ai-points-header">
-        {onBack && (
-          <span className="ai-guide-link" onClick={onBack}>
-            ← {t("Back to chapter list")}
-          </span>
-        )}
-        <span className="ai-points-title" onClick={() => jump(paragraphs[0] || "")} title={t("Jump to this chapter")}>
-          {chapter.title}
-        </span>
-      </div>
+  // 读前：本章问题、前文概念、相关引导问题、读者难点（只读缓存，不调用 AI）
+  const preview = buildChapterPreview({
+    docIndex: chapter.docIndex,
+    chapterText: chapter.text,
+    guide: loadBookGuide(index.bookKey),
+    points: loadChapterPoints(index.bookKey, chapter),
+    goals: loadReadingGoals(index.bookKey),
+    peerDifficulties: difficultiesForChapter(loadPeerSummary(index.bookKey), chapter.docIndex).map((p) => p.point),
+  });
+  const titleOf = (docIndex: number) => index.chapters.find((c) => c.docIndex === docIndex)?.title || "";
+  const jumpToDoc = async (docIndex: number) => {
+    const target = index.chapters.find((c) => c.docIndex === docIndex);
+    if (!target || !htmlBook?.rendition) return;
+    try {
+      await jumpToChapter(htmlBook.rendition, target);
+    } catch (e) {
+      toast.error(t("Jump failed"));
+    }
+  };
 
+  const stage = (n: number, title: string, desc: string, body: React.ReactNode) => (
+    <div className="ai-rc-stage">
+      <div className="ai-rc-stage-head">
+        <span className="ai-rc-stage-num">{n}</span>
+        <span className="ai-rc-stage-title">{title}</span>
+      </div>
+      <div className="ai-rc-stage-desc">{desc}</div>
+      {body}
+    </div>
+  );
+
+  const hasPreview = !!preview || !!marks?.overview || (!!marks && hasDeepReadingData(marks));
+  const beforeReading = (
+    <>
+      {preview?.advice && (
+        <div className="ai-points-section">
+          <span className={"ai-overview-badge ai-overview-badge-" + preview.advice}>
+            {preview.advice === "core" ? t("Core") : t("Skimmable")}
+          </span>{" "}
+          {preview.adviceReason && <span className="ai-guide-hint">{preview.adviceReason}</span>}
+        </div>
+      )}
+      {marks?.overview ? (
+        <div className="ai-points-section">
+          <div className="ai-points-label">{t("Core argument of this chapter")}</div>
+          <div className="ai-points-question">{marks.overview}</div>
+        </div>
+      ) : (
+        preview?.question && (
+          <div className="ai-points-section">
+            <div className="ai-points-label">{t("This chapter answers")}</div>
+            <div className="ai-points-question">{preview.question}</div>
+          </div>
+        )
+      )}
+      {preview && preview.prerequisites.length > 0 && (
+        <div className="ai-points-section">
+          <div className="ai-points-label">{t("Concepts from earlier chapters")}</div>
+          {preview.prerequisites.map((c) => (
+            <div key={c.term} className="ai-preview-concept">
+              <b>{c.term}</b>：{c.explanation}{" "}
+              <span className="ai-guide-link" onClick={() => jumpToDoc(c.firstDocIndex)} title={t("First appears in")}>
+                ↩ {titleOf(c.firstDocIndex)}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+      {preview && preview.questions.length > 0 && (
+        <div className="ai-points-section">
+          <div className="ai-points-label">{t("Related guiding questions")}</div>
+          <ul className="ai-preview-questions">
+            {preview.questions.map((q) => (
+              <li key={q.id}>{q.text}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {preview && preview.peerDifficulties.length > 0 && (
+        <div className="ai-points-section">
+          <div className="ai-points-label">
+            {t("Other readers found this hard")} <span className="ai-peer-badge">{t("Reader opinions")}</span>
+          </div>
+          <ul className="ai-preview-questions">
+            {preview.peerDifficulties.map((d) => (
+              <li key={d}>{d}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {marks &&
+        (hasDeepReadingData(marks) ? (
+          <div className="ai-points-section">
+            <div className="ai-points-label">
+              {t("Argument skeleton")}
+              <span className="ai-rc-counts">
+                {PARA_ROLES.map((r) => (
+                  <span key={r}>
+                    {t(ROLE_LABEL_KEYS[r])} {countRoles(marks.roles)[r]}
+                  </span>
+                ))}
+              </span>
+            </div>
+            {claimParagraphs(marks.roles, paragraphs).map((c) => (
+              <div
+                key={c.para}
+                className="ai-rc-claim"
+                onClick={() => jump(paragraphs[c.para - 1])}
+                title={t("Jump to this passage")}
+              >
+                <span className="ai-rc-note-num">¶{c.para}</span> {c.text}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="ai-guide-hint ai-rc-upgrade">{t("AI_COMPANION_UPGRADE_HINT")}</div>
+        ))}
+      {!hasPreview && <div className="ai-guide-hint">{t("AI_RC_BEFORE_EMPTY")}</div>}
+    </>
+  );
+
+  const whileReading = (
+    <>
       {!marks && !isRunning && (
-        <div className="ai-points-empty">
+        <div className="ai-rc-generate">
           <div className="ai-points-empty-meta">
             {chapter.text.length} {t("characters")} · {paragraphs.length} {t("paragraphs")}
           </div>
           <div className="ai-points-button" onClick={handleGenerate}>
             {t("Generate reading companion for this chapter")}
           </div>
-          <div className="ai-guide-hint" style={{ textAlign: "center" }}>
-            {t("AI_COMPANION_CHAPTER_INTRO")}
-          </div>
         </div>
       )}
-
       {isRunning && (
-        <div className="ai-points-empty">
+        <div className="ai-rc-generate">
           <div>
             <span className="icon-loading ai-guide-spin"></span> {t("Reading this chapter, please wait...")}
           </div>
           <div className="ai-guide-hint" style={{ textAlign: "center" }}>
             {t("AI_COMPANION_BACKGROUND_HINT")}
           </div>
-          <div
-            className="ai-points-button"
-            onClick={() => cancelChapterTask(index.bookKey, chapter.docIndex)}
-          >
+          <div className="ai-points-button" onClick={() => cancelChapterTask(index.bookKey, chapter.docIndex)}>
             {t("Stop")}
           </div>
         </div>
       )}
-
       {error && !isRunning && <div className="ai-points-error">{error}</div>}
-
-      {!marks && !isRunning && (
-        <div className="ai-points-body">
-          <ChapterReflectionCard index={index} chapter={chapter} marks={null} onJump={jump} />
-          <ChapterPeers bookKey={index.bookKey} docIndex={chapter.docIndex} />
-        </div>
-      )}
-
       {marks && !isRunning && (
-        <div className="ai-points-body">
-          {marks.overview && (
-            <div className="ai-points-section">
-              <div className="ai-points-label">{t("Core argument of this chapter")}</div>
-              <div className="ai-points-question">{marks.overview}</div>
-            </div>
-          )}
-          {hasDeepReadingData(marks) ? (
-            <div className="ai-points-section">
-              <div className="ai-points-label">
-                {t("Argument skeleton")}
-                <span className="ai-rc-counts">
-                  {PARA_ROLES.map((r) => (
-                    <span key={r}>
-                      {t(ROLE_LABEL_KEYS[r])} {countRoles(marks.roles)[r]}
-                    </span>
-                  ))}
-                </span>
-              </div>
-              {claimParagraphs(marks.roles, paragraphs).map((c) => (
-                <div
-                  key={c.para}
-                  className="ai-rc-claim"
-                  onClick={() => jump(paragraphs[c.para - 1])}
-                  title={t("Jump to this passage")}
-                >
-                  <span className="ai-rc-note-num">¶{c.para}</span> {c.text}
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="ai-guide-hint ai-rc-upgrade">{t("AI_COMPANION_UPGRADE_HINT")}</div>
-          )}
+        <>
           <div className="ai-points-section">
             <div className="ai-points-label">
-              {t("Annotations and footnotes")} <KindCounts marks={marks} />
+              <KindCounts marks={marks} />
             </div>
             {marks.annotations.length > 0 ? (
               marks.annotations.map(renderAnnotation)
@@ -397,10 +466,26 @@ const ChapterCompanion = ({ index, chapter, focus, onBack }: ChapterCompanionPro
               {t("Regenerate this chapter")}
             </span>
           </div>
-          <ChapterReflectionCard index={index} chapter={chapter} marks={marks} onJump={jump} />
-          <ChapterPeers bookKey={index.bookKey} docIndex={chapter.docIndex} />
-        </div>
+        </>
       )}
+    </>
+  );
+
+  return (
+    <div className="ai-points-container">
+      <div className="ai-points-body">
+        {stage(1, t("Before reading"), t("AI_RC_STAGE_BEFORE"), beforeReading)}
+        {stage(2, t("While reading"), t("AI_RC_STAGE_WHILE"), whileReading)}
+        {stage(
+          3,
+          t("After reading"),
+          t("AI_RC_STAGE_AFTER"),
+          <>
+            <ChapterReflectionCard index={index} chapter={chapter} marks={isRunning ? null : marks} onJump={jump} />
+            <ChapterPeers bookKey={index.bookKey} docIndex={chapter.docIndex} />
+          </>
+        )}
+      </div>
     </div>
   );
 };

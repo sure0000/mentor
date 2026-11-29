@@ -15,6 +15,7 @@ import {
 import { BookIndex, isExtractableBook } from "../../../utils/aiReading/indexText";
 import {
   getCurrentDocIndex,
+  jumpToChapter,
   onReaderPositionChange,
 } from "../../../utils/aiReading/readerAdapter";
 import { hasAiBackend } from "../../../utils/aiReading/chapterPointsService";
@@ -46,17 +47,26 @@ import {
   loadBookGuide,
   subscribeGuideJob,
 } from "../../../utils/aiReading/bookGuideService";
+import { loadReadingGoals } from "../../../utils/aiReading/readingGoalsService";
+import { loadPeerSummary } from "../../../utils/aiReading/peerSummaryService";
+import { ReadingGoals } from "../../../utils/aiReading/readingGoals";
 import {
   subscribeOpenChapter,
   takePendingChapter,
 } from "../../../utils/aiReading/guideNav";
 import ChapterCompanion, { KindCounts, errorText } from "../chapterCompanion/component";
 import BookOverview from "../bookOverview";
+import ReadingGoalsCard, { PURPOSE_LABEL_KEYS } from "../readingGoalsCard/component";
+import PeerSummaryCard from "../peerSummaryCard";
 import { exportReadingNotes } from "../../../utils/aiReading/readingReviewService";
 import "../bookGuide/bookGuide.css";
 import "../bookOverview/bookOverview.css";
 import "../chapterPoints/chapterPoints.css";
 import "./readingCompanion.css";
+
+type Tab = "chapter" | "book";
+/** 全书标签下的子页面 */
+type BookView = "home" | "overview" | "goals" | "peers";
 
 const SCOPES: { key: Exclude<MarksRenderScope, "off">; label: string }[] = [
   { key: "book", label: "Whole book" },
@@ -82,8 +92,10 @@ const formatChars = (n: number) => (n >= 10000 ? (n / 10000).toFixed(1) + "万" 
 const usd = (n: number) => (n < 0 ? "$?" : `$${n.toFixed(n < 0.1 ? 3 : 2)}`);
 
 /**
- * AI 伴读：全书索引、全书导读，以及术语 / 核心观点标注 + 注脚，
- * 按章节或全书渲染到书页
+ * AI 伴读面板。两个标签：
+ * - 本章：跟随阅读位置，按「读前 / 读中 / 读后」组织本章的伴读内容；
+ * - 全书：全书导读、阅读目标、读者怎么看、全书标注、读书笔记与章节列表。
+ * 显示设置、索引与缓存收在右上角的设置里。
  */
 const ReadingCompanion = () => {
   const { t } = useTranslation();
@@ -100,11 +112,15 @@ const ReadingCompanion = () => {
   const [focusMode, setFocusModeState] = useState(isFocusMode);
   const [currentDocIndex, setCurrentDocIndex] = useState(-1);
   const [focus, setFocus] = useState<FocusRequest | null>(() => takePendingFocus());
-  const [openDocIndex, setOpenDocIndex] = useState<number | null>(() => {
+  // 本章标签显示的章节；null 表示跟随阅读位置
+  const [pinnedDocIndex, setPinnedDocIndex] = useState<number | null>(() => {
     const chapter = takePendingChapter();
     return focus?.docIndex ?? chapter;
   });
-  const [isOverviewOpen, setIsOverviewOpen] = useState(false);
+  const [tab, setTab] = useState<Tab>("chapter");
+  const [bookView, setBookView] = useState<BookView>("home");
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [goals, setGoals] = useState<ReadingGoals | null>(null);
   const [jobState, setJobState] = useState<MarksJobState | null>(null);
   const [guideJob, setGuideJob] = useState<GuideJobState | null>(null);
   const [version, setVersion] = useState(0);
@@ -128,6 +144,7 @@ const ReadingCompanion = () => {
     mounted.current = true;
     setIndex(null);
     setIndexError("");
+    setGoals(currentBook?.key ? loadReadingGoals(currentBook.key) : null);
     if (currentBook?.key && isExtractableBook(currentBook)) {
       const cached = loadCachedIndex(currentBook);
       if (cached) {
@@ -142,14 +159,19 @@ const ReadingCompanion = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentBook?.key]);
 
-  // 外部请求打开某一章（读完一章的提示）
+  const openChapter = (docIndex: number | null) => {
+    setTab("chapter");
+    setIsSettingsOpen(false);
+    setPinnedDocIndex(docIndex);
+  };
+
+  // 外部请求打开某一章（读完一章的提示、章节预读卡）
   useEffect(
     () =>
       subscribeOpenChapter((docIndex) => {
         takePendingChapter();
         setFocus(null);
-        setIsOverviewOpen(false);
-        setOpenDocIndex(docIndex);
+        openChapter(docIndex);
       }),
     []
   );
@@ -171,13 +193,13 @@ const ReadingCompanion = () => {
     return onReaderPositionChange(rendition, update);
   }, [htmlBook]);
 
+  // 从书页点击标注进入
   useEffect(
     () =>
       subscribeFocusAnnotation((req) => {
         takePendingFocus();
         setFocus(req);
-        setIsOverviewOpen(false);
-        setOpenDocIndex(req.docIndex);
+        openChapter(req.docIndex);
       }),
     []
   );
@@ -255,9 +277,20 @@ const ReadingCompanion = () => {
     setIsLanguageChanged(true);
   };
 
-  const isMarksOn = scope !== "off";
+  const handleClearCache = () => {
+    clearBookAiCache(currentBook.key);
+    setIndex(null);
+    setPinnedDocIndex(null);
+    setGoals(null);
+    setBookView("home");
+    toast.success(t("AI cache of this book cleared"));
+    buildIndex();
+  };
 
-  const scopeBar = (
+  const isMarksOn = scope !== "off";
+  const failed = index.chapters.filter((c) => c.error).length;
+
+  const settings = (
     <div className="ai-rc-settings">
       <div className="ai-rc-setting-row">
         <span className="ai-rc-setting-label">{t("Show on page")}</span>
@@ -286,14 +319,11 @@ const ReadingCompanion = () => {
       </div>
       {isMarksOn && (
         <div className="ai-rc-setting-row">
-          <span className="ai-rc-setting-label" title={t("AI_FOCUS_MODE_HINT")}>
-            {t("Focus mode")}
-          </span>
+          <span className="ai-rc-setting-label">{t("Focus mode")}</span>
           <span
             role="switch"
             aria-checked={focusMode}
             className={"ai-rc-switch" + (focusMode ? " ai-rc-switch-on" : "")}
-            title={t("AI_FOCUS_MODE_HINT")}
             onClick={() => {
               setFocusModeState(!focusMode);
               setFocusMode(!focusMode);
@@ -301,6 +331,7 @@ const ReadingCompanion = () => {
           >
             <span className="ai-rc-switch-knob"></span>
           </span>
+          <span className="ai-guide-hint ai-rc-setting-hint">{t("AI_FOCUS_MODE_HINT")}</span>
         </div>
       )}
       <div className="ai-rc-setting-row">
@@ -318,45 +349,86 @@ const ReadingCompanion = () => {
         </span>
       </div>
       {isLanguageChanged && <div className="ai-guide-hint">{t("AI_COMPANION_LANG_HINT")}</div>}
+      <div className="ai-rc-setting-row ai-rc-setting-index">
+        <span className="ai-guide-hint">
+          {t("Indexed")}: {index.chapters.length} {t("sections")} · {formatChars(index.totalChars)} {t("characters")}
+          {failed > 0 ? ` · ${failed} ${t("failed")}` : ""}
+        </span>
+      </div>
+      <div className="ai-rc-setting-row">
+        <span className="ai-guide-link" onClick={() => buildIndex(true)}>
+          {t("Rebuild")}
+        </span>
+        <span className="ai-guide-link" onClick={handleClearCache}>
+          {t("Clear AI cache of this book")}
+        </span>
+      </div>
     </div>
   );
 
-  if (isOverviewOpen) {
-    return (
-      <div className="ai-guide-container">
-        <BookOverview
-          index={index}
-          onBack={() => setIsOverviewOpen(false)}
-          onOpenChapter={(docIndex) => {
-            setIsOverviewOpen(false);
-            setFocus(null);
-            setOpenDocIndex(docIndex);
-          }}
-        />
-      </div>
-    );
-  }
-
-  const openChapter = openDocIndex !== null ? index.chapters.find((c) => c.docIndex === openDocIndex) : null;
-  if (openChapter) {
-    return (
-      <div className="ai-guide-container">
-        {scopeBar}
-        <ChapterCompanion
-          index={index}
-          chapter={openChapter}
-          focus={focus && focus.docIndex === openChapter.docIndex ? focus : null}
-          onBack={() => {
-            setFocus(null);
-            setOpenDocIndex(null);
-          }}
-        />
-      </div>
-    );
-  }
-
   const chapters = markableChapters(index);
-  const isRunning = jobState?.phase === "running";
+  const shownDocIndex = pinnedDocIndex ?? currentDocIndex;
+  const shownChapter = chapters.find((c) => c.docIndex === shownDocIndex) || null;
+  const isFollowing = pinnedDocIndex === null || pinnedDocIndex === currentDocIndex;
+
+  const jumpTo = async (docIndex: number) => {
+    const chapter = index.chapters.find((c) => c.docIndex === docIndex);
+    if (!chapter || !htmlBook?.rendition) return;
+    try {
+      await jumpToChapter(htmlBook.rendition, chapter);
+    } catch (e) {
+      toast.error(t("Jump failed"));
+    }
+  };
+
+  const renderChapterTab = () => (
+    <>
+      <div className="ai-rc-chapter-bar">
+        <select
+          className="ai-rc-chapter-select"
+          value={shownChapter ? shownChapter.docIndex : ""}
+          onChange={(e) => {
+            const d = Number(e.target.value);
+            setFocus(null);
+            setPinnedDocIndex(d === currentDocIndex ? null : d);
+          }}
+        >
+          {!shownChapter && <option value="">{t("Select a chapter")}</option>}
+          {chapters.map((c) => (
+            <option key={c.docIndex} value={c.docIndex}>
+              {c.title}
+              {c.docIndex === currentDocIndex ? ` · ${t("Reading now")}` : ""}
+            </option>
+          ))}
+        </select>
+        {!isFollowing ? (
+          <span className="ai-guide-link" onClick={() => openChapter(null)}>
+            {t("Back to where I'm reading")}
+          </span>
+        ) : (
+          shownChapter && (
+            <span className="ai-guide-link" onClick={() => jumpTo(shownChapter.docIndex)}>
+              {t("Jump to this chapter")}
+            </span>
+          )
+        )}
+      </div>
+      {shownChapter ? (
+        <ChapterCompanion
+          key={shownChapter.docIndex}
+          index={index}
+          chapter={shownChapter}
+          focus={focus && focus.docIndex === shownChapter.docIndex ? focus : null}
+        />
+      ) : (
+        <div className="ai-points-empty">
+          <div className="ai-guide-hint" style={{ textAlign: "center" }}>
+            {t("AI_RC_NO_CHAPTER")}
+          </div>
+        </div>
+      )}
+    </>
+  );
 
   const handleStartBook = async () => {
     if (!hasAiBackend()) {
@@ -392,104 +464,127 @@ const ReadingCompanion = () => {
     }
   };
 
-  const handleClearCache = () => {
-    clearBookAiCache(currentBook.key);
-    setIndex(null);
-    setOpenDocIndex(null);
-    toast.success(t("AI cache of this book cleared"));
-    buildIndex();
-  };
-
-  const hasGuide = !!loadBookGuide(index.bookKey);
+  const guide = loadBookGuide(index.bookKey);
+  const peerSummary = loadPeerSummary(index.bookKey);
   const isGuideRunning = guideJob?.phase === "chapters" || guideJob?.phase === "summary";
-  const failed = index.chapters.filter((c) => c.error).length;
-
   const doneCount = chapters.filter((c) => loadChapterMarks(index.bookKey, c)).length;
-  const current = chapters.find((c) => c.docIndex === currentDocIndex);
+  const isRunning = jobState?.phase === "running";
 
-  return (
-    <div className="ai-guide-container" data-version={version}>
-      <div className="ai-guide-header">
-        <span>
-          {t("Indexed")}: {index.chapters.length} {t("sections")} · {formatChars(index.totalChars)} {t("characters")}
-          {failed > 0 ? ` · ${failed} ${t("failed")}` : ""}
+  /** 全书标签的功能卡：标题 + 一句话用途 + 当前状态 + 主操作 */
+  const renderFeature = (props: {
+    title: string;
+    desc: string;
+    status: string;
+    isDone?: boolean;
+    action?: string;
+    onClick?: () => void;
+    extra?: React.ReactNode;
+  }) => (
+    <div
+      className={"ai-rc-feature" + (props.onClick ? " ai-rc-feature-clickable" : "")}
+      onClick={props.onClick}
+    >
+      <div className="ai-rc-feature-head">
+        <span className="ai-rc-feature-title">{props.title}</span>
+        <span className={"ai-rc-feature-status" + (props.isDone ? " ai-rc-feature-status-done" : "")}>
+          {props.status}
         </span>
-        <span className="ai-guide-link" onClick={() => buildIndex(true)}>
-          {t("Rebuild")}
-        </span>
-        <span className="ai-guide-link" onClick={handleClearCache}>
-          {t("Clear AI cache of this book")}
-        </span>
+        {props.action && <span className="ai-rc-feature-action">{props.action} ›</span>}
       </div>
+      <div className="ai-rc-feature-desc">{props.desc}</div>
+      {props.extra}
+    </div>
+  );
 
-      <div className="ai-guide-current" onClick={handleExportNotes} title={t("AI_EXPORT_NOTES_HINT")}>
-        <span>
-          <b>{t("My reading notes")}</b>
-        </span>
-        <span className="ai-guide-link">{t("Export as Markdown")}</span>
+  const marksJobText = jobState
+    ? jobState.phase === "running"
+      ? `${t("Reading chapters")} ${jobState.done}/${jobState.total}` +
+        (jobState.currentTitle ? ` · ${jobState.currentTitle}` : "")
+      : jobState.phase === "paused"
+        ? `${t("Paused")} ${jobState.done}/${jobState.total}`
+        : jobState.phase === "error"
+          ? errorText(t, jobState.error)
+          : t("Done")
+    : `${doneCount}/${chapters.length}`;
+
+  const renderBookHome = () => (
+    <div className="ai-points-body">
+      {renderFeature({
+        title: t("Book overview"),
+        desc: t("AI_BOOK_OVERVIEW_DESC"),
+        status: isGuideRunning && guideJob
+          ? `${t("Generating")} ${guideJob.done}/${guideJob.total}`
+          : guideJob?.phase === "paused"
+            ? `${t("Paused")} ${guideJob.done}/${guideJob.total}`
+            : guide
+              ? t("Generated")
+              : t("Not generated"),
+        isDone: !!guide,
+        action: guide ? t("View") : t("Generate"),
+        onClick: () => setBookView("overview"),
+      })}
+      {renderFeature({
+        title: t("My reading goal"),
+        desc: t("AI_GOALS_DESC"),
+        status: goals ? t(PURPOSE_LABEL_KEYS[goals.purpose]) : guide ? t("Not set") : t("AI_GOALS_NEED_OVERVIEW"),
+        isDone: !!goals,
+        action: goals ? t("View") : guide ? t("Set") : undefined,
+        onClick: guide ? () => setBookView("goals") : undefined,
+      })}
+      {renderFeature({
+        title: t("What other readers think"),
+        desc: t("AI_PEERS_DESC"),
+        status: peerSummary ? t("Summarized") : t("Not generated"),
+        isDone: !!peerSummary,
+        action: peerSummary ? t("View") : t("Fetch"),
+        onClick: () => setBookView("peers"),
+      })}
+      {renderFeature({
+        title: t("Whole-book marks"),
+        desc: t("AI_BOOK_MARKS_DESC"),
+        status: marksJobText,
+        isDone: doneCount === chapters.length && chapters.length > 0,
+        extra: (
+          <div className="ai-rc-feature-extra">
+            {isRunning && <span className="icon-loading ai-guide-spin"></span>}
+            {jobState && <span className="ai-guide-hint">{t("Spent")} {usd(jobState.spentUsd)}</span>}
+            {isRunning ? (
+              <span className="ai-guide-link" onClick={pauseMarksJob}>
+                {t("Pause")}
+              </span>
+            ) : doneCount < chapters.length ? (
+              <span className="ai-guide-link" onClick={handleStartBook}>
+                {jobState?.phase === "paused" || jobState?.phase === "error" || doneCount > 0
+                  ? t("Continue")
+                  : t("Generate for the whole book")}
+              </span>
+            ) : null}
+          </div>
+        ),
+      })}
+      {renderFeature({
+        title: t("My reading notes"),
+        desc: t("AI_EXPORT_NOTES_HINT"),
+        status: "",
+        action: t("Export as Markdown"),
+        onClick: handleExportNotes,
+      })}
+
+      <div className="ai-rc-list-head">
+        <span className="ai-points-label">{t("Chapter list")}</span>
+        <span className="ai-guide-hint">{t("AI_CHAPTER_LIST_HINT")}</span>
       </div>
-
-      <div className="ai-guide-current" onClick={() => setIsOverviewOpen(true)}>
-        <span>
-          <b>{t("Book overview")}</b>
-          {isGuideRunning && guideJob
-            ? ` · ${t("Generating")} ${guideJob.done}/${guideJob.total}`
-            : guideJob?.phase === "paused"
-              ? ` · ${t("Paused")} ${guideJob.done}/${guideJob.total}`
-              : ""}
-        </span>
-        <span className="ai-guide-link">{hasGuide ? t("View") : t("Generate")}</span>
-      </div>
-
-      {scopeBar}
-
-      <div className="ai-overview-job ai-rc-job">
-        {isRunning && <span className="icon-loading ai-guide-spin"></span>}
-        <span>
-          {jobState
-            ? jobState.phase === "running"
-              ? `${t("Reading chapters")} ${jobState.done}/${jobState.total}` +
-                (jobState.currentTitle ? ` · ${jobState.currentTitle}` : "")
-              : jobState.phase === "paused"
-                ? `${t("Paused")} ${jobState.done}/${jobState.total}`
-                : jobState.phase === "error"
-                  ? errorText(t, jobState.error)
-                  : t("Done")
-            : `${t("Whole book")}: ${doneCount}/${chapters.length}`}
-        </span>
-        {jobState && <span className="ai-guide-hint">{t("Spent")} {usd(jobState.spentUsd)}</span>}
-        {isRunning ? (
-          <span className="ai-guide-link" onClick={pauseMarksJob}>
-            {t("Pause")}
-          </span>
-        ) : doneCount < chapters.length ? (
-          <span className="ai-guide-link" onClick={handleStartBook}>
-            {jobState?.phase === "paused" || jobState?.phase === "error" || doneCount > 0
-              ? t("Continue")
-              : t("Generate for the whole book")}
-          </span>
-        ) : null}
-      </div>
-
-      {current && (
-        <div className="ai-guide-current" onClick={() => setOpenDocIndex(current.docIndex)}>
-          <span>
-            {t("Reading now")}：<b>{current.title}</b>
-          </span>
-          <span className="ai-guide-link">
-            {loadChapterMarks(index.bookKey, current) ? t("View") : t("Generate for this chapter")}
-          </span>
-        </div>
-      )}
-
-      <div className="ai-guide-list">
+      <div className="ai-rc-chapter-list">
         {chapters.map((c) => {
           const marks = loadChapterMarks(index.bookKey, c);
           return (
             <div
               key={c.docIndex}
               className={"ai-guide-item" + (c.docIndex === currentDocIndex ? " ai-guide-item-current" : "")}
-              onClick={() => setOpenDocIndex(c.docIndex)}
+              onClick={() => {
+                setFocus(null);
+                openChapter(c.docIndex === currentDocIndex ? null : c.docIndex);
+              }}
             >
               <span className="ai-guide-item-title">{c.title}</span>
               <span className="ai-guide-item-meta ai-rc-item-meta">
@@ -507,9 +602,79 @@ const ReadingCompanion = () => {
           );
         })}
       </div>
-      <div className="ai-guide-footer">
-        <span className="ai-guide-hint">{t("AI_COMPANION_LIST_HINT")}</span>
+    </div>
+  );
+
+  const backToBook = (
+    <div className="ai-points-header">
+      <span className="ai-guide-link" onClick={() => setBookView("home")}>
+        ← {t("Whole book")}
+      </span>
+    </div>
+  );
+
+  const renderBookTab = () => {
+    if (bookView === "overview") {
+      return (
+        <BookOverview
+          index={index}
+          onBack={() => setBookView("home")}
+          onOpenChapter={(docIndex) => {
+            setFocus(null);
+            openChapter(docIndex === currentDocIndex ? null : docIndex);
+          }}
+        />
+      );
+    }
+    if (bookView === "goals" && guide) {
+      return (
+        <>
+          {backToBook}
+          <div className="ai-points-body">
+            <ReadingGoalsCard index={index} guide={guide} goals={goals} onChange={setGoals} onJump={jumpTo} />
+          </div>
+        </>
+      );
+    }
+    if (bookView === "peers") {
+      return (
+        <>
+          {backToBook}
+          <div className="ai-points-body">
+            <PeerSummaryCard index={index} onJump={jumpTo} defaultOpen />
+          </div>
+        </>
+      );
+    }
+    return renderBookHome();
+  };
+
+  return (
+    <div className="ai-guide-container" data-version={version}>
+      <div className="ai-rc-topbar">
+        <span className="ai-rc-segmented ai-rc-tabs">
+          {(["chapter", "book"] as Tab[]).map((k) => (
+            <span
+              key={k}
+              className={"ai-rc-segmented-item" + (tab === k ? " ai-rc-segmented-active" : "")}
+              onClick={() => {
+                setTab(k);
+                setIsSettingsOpen(false);
+              }}
+            >
+              {k === "chapter" ? t("Current chapter") : t("Whole book")}
+            </span>
+          ))}
+        </span>
+        <span
+          className={"icon-setting ai-rc-gear" + (isSettingsOpen ? " ai-rc-gear-active" : "")}
+          title={t("Companion settings")}
+          aria-label={t("Companion settings")}
+          onClick={() => setIsSettingsOpen(!isSettingsOpen)}
+        ></span>
       </div>
+      {isSettingsOpen && settings}
+      {tab === "chapter" ? renderChapterTab() : renderBookTab()}
     </div>
   );
 };

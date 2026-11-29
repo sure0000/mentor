@@ -209,3 +209,175 @@
   background: rgba(128, 128, 128, 0.08);
   font-size: 13px;
 }
+/* ---------- 面板骨架：标签 + 设置 ---------- */
+.ai-rc-topbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  flex-shrink: 0;
+}
+.ai-rc-tabs {
+  flex: 1;
+}
+.ai-rc-tabs .ai-rc-segmented-item {
+  flex: 1;
+  text-align: center;
+  padding: 3px 10px;
+  font-size: 13px;
+}
+.ai-rc-gear {
+  font-size: 16px;
+  cursor: pointer;
+  opacity: 0.55;
+}
+.ai-rc-gear:hover,
+.ai-rc-gear-active {
+  opacity: 1;
+  color: var(--brand);
+}
+.ai-rc-setting-hint {
+  flex: 1;
+  line-height: 1.4;
+}
+.ai-rc-setting-index {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--divider);
+}
+
+/* ---------- 本章标签 ---------- */
+.ai-rc-chapter-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  flex-shrink: 0;
+}
+.ai-rc-chapter-select {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 6px;
+  border: 1px solid var(--divider);
+  border-radius: 6px;
+  background: var(--input-bg);
+  color: var(--text-color);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+}
+.ai-rc-chapter-bar .ai-guide-link {
+  flex-shrink: 0;
+}
+.ai-rc-stage {
+  position: relative;
+  padding: 0 0 14px 28px;
+  margin-bottom: 4px;
+}
+.ai-rc-stage::before {
+  content: "";
+  position: absolute;
+  left: 9px;
+  top: 22px;
+  bottom: 0;
+  border-left: 1px solid var(--divider);
+}
+.ai-rc-stage:last-child::before {
+  display: none;
+}
+.ai-rc-stage-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: -28px;
+}
+.ai-rc-stage-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--brand);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+.ai-rc-stage-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+.ai-rc-stage-desc {
+  margin: 2px 0 8px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-weak);
+}
+.ai-rc-generate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 0;
+}
+
+/* ---------- 全书标签：功能卡 ---------- */
+.ai-rc-feature {
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  border-radius: var(--radius-md, 8px);
+  background: var(--hover-bg);
+}
+.ai-rc-feature-clickable {
+  cursor: pointer;
+}
+.ai-rc-feature-clickable:hover {
+  box-shadow: 0 0 0 1px var(--divider);
+}
+.ai-rc-feature-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ai-rc-feature-title {
+  font-weight: 600;
+}
+.ai-rc-feature-status {
+  font-size: 12px;
+  color: var(--text-weak);
+}
+.ai-rc-feature-status-done {
+  color: #52a36b;
+}
+.ai-rc-feature-action {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--brand);
+  white-space: nowrap;
+}
+.ai-rc-feature-desc {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-weak);
+}
+.ai-rc-feature-extra {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+}
+.ai-rc-list-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 14px 0 4px;
+}
+/* 标签栏下方的内容区占满剩余高度，由内部 ai-points-body 滚动 */
+.ai-guide-container > .ai-points-container,
+.ai-guide-container > .ai-overview-container {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+}

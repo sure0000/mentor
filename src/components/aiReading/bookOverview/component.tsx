@@ -28,8 +28,6 @@ import {
 import { loadReadingGoals } from "../../../utils/aiReading/readingGoalsService";
 import { loadChapterPoints } from "../../../utils/aiReading/chapterPointsService";
 import { loadChapterMarks } from "../../../utils/aiReading/readingMarksService";
-import ReadingGoalsCard from "../readingGoalsCard";
-import PeerSummaryCard from "../peerSummaryCard";
 import "../chapterPoints/chapterPoints.css";
 import "./bookOverview.css";
 
@@ -51,7 +49,8 @@ const BookOverview = ({ index, onBack, onOpenChapter }: BookOverviewProps) => {
     loadBookGuide(index.bookKey)
   );
   const [jobState, setJobState] = useState<GuideJobState | null>(null);
-  const [goals, setGoals] = useState<ReadingGoals | null>(() =>
+  // 阅读目标在「全书」标签单独设置；这里只用于按目标调整核心 / 可略读
+  const [goals] = useState<ReadingGoals | null>(() =>
     loadReadingGoals(index.bookKey)
   );
   const [openConcept, setOpenConcept] = useState("");
@@ -179,7 +178,7 @@ const BookOverview = ({ index, onBack, onOpenChapter }: BookOverviewProps) => {
     <div className="ai-overview-container">
       <div className="ai-points-header">
         <span className="ai-guide-link" onClick={onBack}>
-          ← {t("Back to chapter list")}
+          ← {t("Whole book")}
         </span>
         <b>{t("Book overview")}</b>
       </div>
@@ -199,14 +198,6 @@ const BookOverview = ({ index, onBack, onOpenChapter }: BookOverviewProps) => {
 
       {guide && (
         <div className="ai-points-body">
-          <ReadingGoalsCard
-            index={index}
-            guide={guide}
-            goals={goals}
-            onChange={setGoals}
-            onJump={jump}
-          />
-
           <div className="ai-points-section">
             <div className="ai-points-label">
               {t("Main thread of the book")}
@@ -244,7 +235,7 @@ const BookOverview = ({ index, onBack, onOpenChapter }: BookOverviewProps) => {
                       className="ai-guide-link"
                       onClick={() => onOpenChapter(c.docIndex)}
                     >
-                      {t("Reading Companion")}
+                      {t("Open chapter companion")}
                     </span>
                   </div>
                   <div className="ai-overview-chapter-summary">{c.summary}</div>
@@ -351,11 +342,6 @@ const BookOverview = ({ index, onBack, onOpenChapter }: BookOverviewProps) => {
         </div>
       )}
 
-      {!isRunning && (
-        <div className="ai-points-body">
-          <PeerSummaryCard index={index} onJump={jump} />
-        </div>
-      )}
     </div>
   );
 };

@@ -42,6 +42,8 @@ import "./peerSummaryCard.css";
 interface PeerSummaryCardProps {
   index: BookIndex;
   onJump: (docIndex: number) => void;
+  /** 作为独立页面打开时默认展开 */
+  defaultOpen?: boolean;
 }
 
 const CATEGORY_LABEL_KEYS: Record<PeerCategory, string> = {
@@ -66,11 +68,11 @@ const QUOTES_SHOWN = 8;
  * AI 伴读 v2：读者视角摘要（F12）。在全书导读中折叠显示，展开后才可能请求豆瓣；
  * 先由用户确认豆瓣条目（版本 / 译本），再抓取匿名可见的短评与书评，交给 AI 归纳。
  */
-const PeerSummaryCard = ({ index, onJump }: PeerSummaryCardProps) => {
+const PeerSummaryCard = ({ index, onJump, defaultOpen = false }: PeerSummaryCardProps) => {
   const { t } = useTranslation();
   const currentBook = useAppStore((s) => s.book.currentBook);
   const htmlBook = useAppStore((s) => s.reader.htmlBook);
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState(defaultOpen);
   const [quotes, setQuotes] = useState<PeerQuotesResult | null>(() =>
     loadPeerQuotes(index)
   );
