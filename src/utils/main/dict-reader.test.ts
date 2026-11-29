@@ -113,19 +113,19 @@ describe("dictionary helper functions", () => {
   });
 
   it("recognizes dictzip dictionary files", () => {
-    const file = _internal.classifyFile("C:\\dicts\\My Dict.dict.dz");
+    // Use the platform separator: on macOS / Linux path.basename does not split on "\\".
+    const file = _internal.classifyFile(path.join("dicts", "My Dict.dict.dz"));
     expect(file.isDictZip).toBe(true);
     expect(file.stem).toBe("my dict");
     expect(file.extension).toBe("dz");
   });
 
   it("groups StarDict companion files under one stem", () => {
-    const { bundles, orphans } = _internal.groupBundlesByStem([
-      "C:\\dicts\\demo.ifo",
-      "C:\\dicts\\demo.idx",
-      "C:\\dicts\\demo.dict.dz",
-      "C:\\dicts\\demo.syn",
-    ]);
+    const { bundles, orphans } = _internal.groupBundlesByStem(
+      ["demo.ifo", "demo.idx", "demo.dict.dz", "demo.syn"].map((name) =>
+        path.join("dicts", name)
+      )
+    );
     expect(orphans).toHaveLength(0);
     expect(bundles).toHaveLength(1);
     expect(bundles[0].kind).toBe("stardict");
