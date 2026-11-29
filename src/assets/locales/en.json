@@ -1695,5 +1695,6 @@
   "AI_RC_STAGE_BEFORE": "What this chapter is about and what to know first, so you read with a question in mind.",
   "AI_RC_STAGE_WHILE": "Core ideas, terms and hard parts are marked on the page. Click a mark there or here for its footnote; core ideas offer deeper help, and hard parts can be explained step by step.",
   "AI_RC_STAGE_AFTER": "Recap the chapter in your own words to check your understanding, and compare your highlights with the core ideas.",
-  "AI_RC_BEFORE_EMPTY": "Nothing yet. Generate the book overview or this chapter's companion to see the chapter's question and argument here."
+  "AI_RC_BEFORE_EMPTY": "Nothing yet. Generate the book overview or this chapter's companion to see the chapter's question and argument here.",
+  "AI_CLEAR_CACHE_CONFIRM": "Clear all AI content of this book (index, overview, companion marks, recaps, reader views)? This cannot be undone, and regenerating will cost again."
 }

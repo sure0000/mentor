@@ -19,6 +19,11 @@
   line-height: 1.6;
   animation: ai-preview-in 0.15s ease-out;
 }
+/* 伴读面板（380px）打开时让到面板左侧，避免被遮住 */
+.companion-open .ai-preview-card {
+  right: 404px;
+  max-width: calc(100vw - 420px);
+}
 @keyframes ai-preview-in {
   from {
     opacity: 0;

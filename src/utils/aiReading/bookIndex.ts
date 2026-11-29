@@ -72,7 +72,17 @@ const extractorUrl = () => new URL("extractor.html", document.baseURI).href;
 
 let active: { bookKey: string; cancel: () => void } | null = null;
 
+/** 进行中的提取（含读取书籍文件阶段）；同一本书的后续请求复用它，面板关闭再打开也能拿到结果 */
+let inflight: {
+  bookKey: string;
+  promise: Promise<BookIndex>;
+  listeners: Set<(p: IndexProgress) => void>;
+  isCancelled: boolean;
+} | null = null;
+
 export const cancelIndexing = () => {
+  // 仍在读取书籍文件时 active 为空，由 extractIndex 在读取完成后检查
+  if (inflight) inflight.isCancelled = true;
   active?.cancel();
 };
 
@@ -155,20 +165,48 @@ export const getBookIndex = async (
   if (!options.force) {
     const cached = loadCachedIndex(book);
     if (cached) return cached;
+    if (inflight?.bookKey === book.key) {
+      inflight.listeners.add(onProgress);
+      return inflight.promise;
+    }
   }
   if (!isExtractableBook(book)) {
     throw new Error("unsupported-format");
   }
-  if (active) {
-    if (active.bookKey === book.key) throw new Error("already-running");
-    active.cancel();
+  if (inflight?.bookKey === book.key) throw new Error("already-running");
+  active?.cancel();
+  const listeners = new Set([onProgress]);
+  const current = {
+    bookKey: book.key,
+    promise: null as unknown as Promise<BookIndex>,
+    listeners,
+    isCancelled: false,
+  };
+  inflight = current;
+  current.promise = extractIndex(
+    book,
+    (p) => listeners.forEach((l) => l(p)),
+    () => current.isCancelled
+  );
+  try {
+    return await current.promise;
+  } finally {
+    if (inflight === current) inflight = null;
   }
+};
+
+const extractIndex = async (
+  book: Book,
+  onProgress: (p: IndexProgress) => void,
+  isCancelled: () => boolean
+): Promise<BookIndex> => {
   const data = await BookUtil.fetchBook(
     book.key,
     book.format.toLowerCase(),
     true,
     book.path
   );
+  if (isCancelled()) throw new IndexCancelledError();
   if (!data || !(data instanceof ArrayBuffer)) {
     throw new Error("book-file-missing");
   }
@@ -191,4 +229,4 @@ export const getBookIndex = async (
   return index;
 };
 
-export const isIndexing = (bookKey: string) => active?.bookKey === bookKey;
+export const isIndexing = (bookKey: string) => inflight?.bookKey === bookKey;

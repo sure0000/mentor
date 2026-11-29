@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import toast from "react-hot-toast";
 import Parser from "html-react-parser";
@@ -104,6 +104,8 @@ const ChapterCompanion = ({ index, chapter, focus }: ChapterCompanionProps) => {
   const [openAction, setOpenAction] = useState<CompanionAction | "">("");
   const [streaming, setStreaming] = useState<{ key: string; action: CompanionAction; text: string } | null>(null);
   const task = useRef<RunningTask | null>(null);
+  // 进一步功能的请求序号：只让最新一次请求更新界面
+  const actionRun = useRef(0);
   const mounted = useRef(true);
   const paragraphs = chapterParagraphs(chapter);
 
@@ -158,7 +160,12 @@ const ChapterCompanion = ({ index, chapter, focus }: ChapterCompanionProps) => {
   };
 
   const handleAction = async (item: Annotation, action: CompanionAction) => {
-    if (!currentBook || task.current) return;
+    if (!currentBook) return;
+    // 一次只跑一个：点了别的功能时先停掉正在生成的那个
+    task.current?.cancel();
+    task.current = null;
+    const run = ++actionRun.current;
+    const isLatest = () => mounted.current && run === actionRun.current;
     const key = annotationKey(item);
     setOpenKey(key);
     setOpenAction(action);
@@ -170,17 +177,23 @@ const ChapterCompanion = ({ index, chapter, focus }: ChapterCompanionProps) => {
         chapter,
         annotation: item,
         action,
-        onText: (d) => mounted.current && setStreaming((s) => (s ? { ...s, text: s.text + d } : s)),
-        onRunning: (r) => (task.current = r),
+        onText: (d) => isLatest() && setStreaming((s) => (s ? { ...s, text: s.text + d } : s)),
+        onRunning: (r) => {
+          if (run === actionRun.current) task.current = r;
+          else r.cancel();
+        },
       });
+      // 被停掉的旧请求也可能已写入缓存，刷新一次无妨
       if (mounted.current) setMarks(loadChapterMarks(index.bookKey, chapter));
     } catch (e) {
-      if (mounted.current && !(e instanceof AiTaskError && e.code === "cancelled")) {
+      if (isLatest() && !(e instanceof AiTaskError && e.code === "cancelled")) {
         toast.error(errorText(t, e));
       }
     } finally {
-      task.current = null;
-      if (mounted.current) setStreaming(null);
+      if (run === actionRun.current) {
+        task.current = null;
+        if (mounted.current) setStreaming(null);
+      }
     }
   };
 
@@ -223,7 +236,7 @@ const ChapterCompanion = ({ index, chapter, focus }: ChapterCompanionProps) => {
         <QaAnswer content={r.content} sources={r.sources} />
         <div className="ai-points-footer">
           <span className="ai-guide-hint">{r.usage}</span>
-          {item && !task.current && (
+          {item && !streaming && (
             <span className="ai-guide-link" onClick={() => handleAction(item, action)}>
               {t("Regenerate")}
             </span>
@@ -298,14 +311,22 @@ const ChapterCompanion = ({ index, chapter, focus }: ChapterCompanionProps) => {
   const unverified = marks ? marks.annotations.filter((a) => !a.verified).length : 0;
 
   // 读前：本章问题、前文概念、相关引导问题、读者难点（只读缓存，不调用 AI）
-  const preview = buildChapterPreview({
-    docIndex: chapter.docIndex,
-    chapterText: chapter.text,
-    guide: loadBookGuide(index.bookKey),
-    points: loadChapterPoints(index.bookKey, chapter),
-    goals: loadReadingGoals(index.bookKey),
-    peerDifficulties: difficultiesForChapter(loadPeerSummary(index.bookKey), chapter.docIndex).map((p) => p.point),
-  });
+  // 只在换章、本章标注更新时重读缓存（面板随翻页重渲染）
+  const preview = useMemo(
+    () =>
+      buildChapterPreview({
+        docIndex: chapter.docIndex,
+        chapterText: chapter.text,
+        guide: loadBookGuide(index.bookKey),
+        points: loadChapterPoints(index.bookKey, chapter),
+        goals: loadReadingGoals(index.bookKey),
+        peerDifficulties: difficultiesForChapter(loadPeerSummary(index.bookKey), chapter.docIndex).map(
+          (p) => p.point
+        ),
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [index, chapter.docIndex, marks?.createdAt]
+  );
   const titleOf = (docIndex: number) => index.chapters.find((c) => c.docIndex === docIndex)?.title || "";
   const jumpToDoc = async (docIndex: number) => {
     const target = index.chapters.find((c) => c.docIndex === docIndex);

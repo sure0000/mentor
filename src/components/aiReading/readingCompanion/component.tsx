@@ -9,7 +9,6 @@ import {
   cancelIndexing,
   clearBookAiCache,
   getBookIndex,
-  isIndexing,
   loadCachedIndex,
 } from "../../../utils/aiReading/bookIndex";
 import { BookIndex, isExtractableBook } from "../../../utils/aiReading/indexText";
@@ -33,6 +32,8 @@ import {
   loadChapterMarks,
   markableChapters,
   pauseMarksJob,
+  notifyMarksChanged,
+  stopBookMarksTasks,
   setMarksLanguage,
   setMarksRenderScope,
   startMarksJob,
@@ -45,11 +46,14 @@ import {
 import {
   GuideJobState,
   loadBookGuide,
+  pauseGuideJob,
   subscribeGuideJob,
 } from "../../../utils/aiReading/bookGuideService";
+import { notifyPeerQuotesChanged } from "../../../utils/aiReading/peerQuotesService";
 import { loadReadingGoals } from "../../../utils/aiReading/readingGoalsService";
 import { loadPeerSummary } from "../../../utils/aiReading/peerSummaryService";
 import { ReadingGoals } from "../../../utils/aiReading/readingGoals";
+import type { ChapterMarks } from "../../../utils/aiReading/readingMarks";
 import {
   subscribeOpenChapter,
   takePendingChapter,
@@ -134,7 +138,14 @@ const ReadingCompanion = () => {
     getBookIndex(currentBook, (p) => mounted.current && setProgress(p), { force })
       .then((r) => mounted.current && setIndex(r))
       .catch((e) => {
-        if (!mounted.current || e instanceof IndexCancelledError) return;
+        if (!mounted.current) return;
+        if (e instanceof IndexCancelledError) {
+          // 取消「重新提取」时回到原有索引
+          const cached = loadCachedIndex(currentBook);
+          if (cached) setIndex(cached);
+          else setIndexError(t("Stopped"));
+          return;
+        }
         const message = e instanceof Error ? e.message : String(e);
         setIndexError(INDEX_ERROR_KEYS[message] ? t(INDEX_ERROR_KEYS[message]) : message);
       });
@@ -149,7 +160,8 @@ const ReadingCompanion = () => {
       const cached = loadCachedIndex(currentBook);
       if (cached) {
         setIndex(cached);
-      } else if (!isIndexing(currentBook.key)) {
+      } else {
+        // 正在提取时（如关闭面板后重新打开）会接上同一个任务和进度
         buildIndex();
       }
     }
@@ -192,6 +204,11 @@ const ReadingCompanion = () => {
     update();
     return onReaderPositionChange(rendition, update);
   }, [htmlBook]);
+
+  // 读者翻到了面板里选定的章节：恢复跟随阅读位置
+  useEffect(() => {
+    if (pinnedDocIndex !== null && pinnedDocIndex === currentDocIndex) setPinnedDocIndex(null);
+  }, [pinnedDocIndex, currentDocIndex]);
 
   // 从书页点击标注进入
   useEffect(
@@ -277,12 +294,27 @@ const ReadingCompanion = () => {
     setIsLanguageChanged(true);
   };
 
-  const handleClearCache = () => {
-    clearBookAiCache(currentBook.key);
+  const handleRebuild = () => {
+    setIsSettingsOpen(false);
     setIndex(null);
+    buildIndex(true);
+  };
+
+  const handleClearCache = async () => {
+    if (!(await vexComfirmAsync("AI_CLEAR_CACHE_CONFIRM", "Clear", "Cancel"))) return;
+    // 先停掉本书的后台生成，否则清除后又会写回
+    stopBookMarksTasks(currentBook.key);
+    if (guideJob) pauseGuideJob();
+    clearBookAiCache(currentBook.key);
+    // 书页上的标注与读者摘录随之清掉
+    notifyMarksChanged(currentBook.key);
+    notifyPeerQuotesChanged(currentBook.key);
+    setIndex(null);
+    setFocus(null);
     setPinnedDocIndex(null);
     setGoals(null);
     setBookView("home");
+    setIsSettingsOpen(false);
     toast.success(t("AI cache of this book cleared"));
     buildIndex();
   };
@@ -356,7 +388,7 @@ const ReadingCompanion = () => {
         </span>
       </div>
       <div className="ai-rc-setting-row">
-        <span className="ai-guide-link" onClick={() => buildIndex(true)}>
+        <span className="ai-guide-link" onClick={handleRebuild}>
           {t("Rebuild")}
         </span>
         <span className="ai-guide-link" onClick={handleClearCache}>
@@ -401,16 +433,15 @@ const ReadingCompanion = () => {
             </option>
           ))}
         </select>
-        {!isFollowing ? (
+        {!isFollowing && shownChapter && (
+          <span className="ai-guide-link" onClick={() => jumpTo(shownChapter.docIndex)}>
+            {t("Jump to this chapter")}
+          </span>
+        )}
+        {!isFollowing && currentDocIndex >= 0 && (
           <span className="ai-guide-link" onClick={() => openChapter(null)}>
             {t("Back to where I'm reading")}
           </span>
-        ) : (
-          shownChapter && (
-            <span className="ai-guide-link" onClick={() => jumpTo(shownChapter.docIndex)}>
-              {t("Jump to this chapter")}
-            </span>
-          )
         )}
       </div>
       {shownChapter ? (
@@ -464,10 +495,15 @@ const ReadingCompanion = () => {
     }
   };
 
-  const guide = loadBookGuide(index.bookKey);
-  const peerSummary = loadPeerSummary(index.bookKey);
+  // 以下读取本地缓存文件，只在「全书」标签显示时读取（本章标签每次翻页都会重渲染）
+  const isBookTab = tab === "book";
+  const guide = isBookTab ? loadBookGuide(index.bookKey) : null;
+  const peerSummary = isBookTab ? loadPeerSummary(index.bookKey) : null;
+  const chapterMarks = new Map<number, ChapterMarks | null>(
+    isBookTab ? chapters.map((c) => [c.docIndex, loadChapterMarks(index.bookKey, c)] as const) : []
+  );
   const isGuideRunning = guideJob?.phase === "chapters" || guideJob?.phase === "summary";
-  const doneCount = chapters.filter((c) => loadChapterMarks(index.bookKey, c)).length;
+  const doneCount = chapters.filter((c) => chapterMarks.get(c.docIndex)).length;
   const isRunning = jobState?.phase === "running";
 
   /** 全书标签的功能卡：标题 + 一句话用途 + 当前状态 + 主操作 */
@@ -576,7 +612,7 @@ const ReadingCompanion = () => {
       </div>
       <div className="ai-rc-chapter-list">
         {chapters.map((c) => {
-          const marks = loadChapterMarks(index.bookKey, c);
+          const marks = chapterMarks.get(c.docIndex);
           return (
             <div
               key={c.docIndex}

@@ -211,6 +211,14 @@ export const cancelChapterTask = (bookKey: string, docIndex: number) => {
   chapterTasks.get(taskId(bookKey, docIndex))?.running?.cancel();
 };
 
+/** 停止本书所有正在生成的单章任务与全书任务（清除缓存前调用，避免清除后又写回） */
+export const stopBookMarksTasks = (bookKey: string) => {
+  chapterTasks.forEach((t) => {
+    if (t.state.bookKey === bookKey) t.running?.cancel();
+  });
+  if (job?.state.bookKey === bookKey) pauseMarksJob();
+};
+
 const ACTION_PROMPT_KEYS: Record<CompanionAction, PromptKey> = {
   assist: "companionAssist",
   relate: "companionRelate",

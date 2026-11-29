@@ -94,6 +94,7 @@ const Reader = () => {
   const isAssistReadOpen = useAppStore((s) => s.reader.isAssistReadOpen);
   const isSpeechOpen = useAppStore((s) => s.reader.isSpeechOpen);
   const isAnnotationOpen = useAppStore((s) => s.reader.isAnnotationOpen);
+  const isCompanionOpen = useAppStore((s) => s.reader.isCompanionOpen);
   const isOpenPopupOptionDialog = useAppStore(
     (s) => s.backupPage.isOpenPopupOptionDialog
   );
@@ -761,7 +762,11 @@ const Reader = () => {
   };
   return (
     <div
-      className={"viewer" + (state.isNearEdge ? " quick-buttons-shown" : "")}
+      className={
+        "viewer" +
+        (state.isNearEdge ? " quick-buttons-shown" : "") +
+        (isElectron && isCompanionOpen ? " companion-open" : "")
+      }
     >
       <Tooltip id="my-tooltip" style={{ zIndex: 25 }} />
       {isSeparateElectronWindow && (
