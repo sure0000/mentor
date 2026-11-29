@@ -32,6 +32,7 @@ import {
 } from "../../utils/common";
 import { driveList } from "../../constants/driveList";
 import TokenService from "../../utils/storage/tokenService";
+import { syncWantedBooks } from "../../utils/storage/wantToReadSync";
 import { removeUnsupportedSyncSources } from "../../utils/request/thirdparty";
 import { useAppStore } from "../../store/useAppStore";
 import mentorMarkDark from "../../assets/images/mentor-mark-dark.png";
@@ -347,6 +348,14 @@ const Header = (props: HeaderProps) => {
         99,
         ConfigService.getItem("defaultSyncOption")
       );
+
+      // 「想读」书单不在同步引擎的范围里，单独同步；失败不影响其余数据的同步结果
+      try {
+        await syncWantedBooks();
+        useAppStore.getState().handleReloadWantedBooks();
+      } catch (error) {
+        console.error("Want-to-read sync failed", error);
+      }
 
       clearInterval(timerRef.current);
       setIsSync(false);

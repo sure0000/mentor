@@ -10,6 +10,7 @@ import { isElectron } from "react-device-detect";
 import { getStorageLocation } from "../common";
 import { getCloudConfig } from "./common";
 import Note from "../../models/Note";
+import { WANTED_BOOKS_KEY, WANTED_SYNC_KEY } from "../storage/wantToRead";
 
 class ConfigUtil {
   public static syncData: any = {};
@@ -68,6 +69,10 @@ class ConfigUtil {
         }
       }
     }
+    await this.uploadConfigText(type, JSON.stringify(config));
+  }
+  /** 上传任意内容为云端 config/<type>.json（应用自有的数据，如「想读」书单） */
+  static async uploadConfigText(type: string, text: string) {
     if (isElectron) {
       const ipcRenderer = window.electronAPI;
       let service = ConfigService.getItem("defaultSyncOption");
@@ -81,7 +86,7 @@ class ConfigUtil {
       }
       fs.writeFileSync(
         getStorageLocation() + "/config/" + type + ".json",
-        JSON.stringify(config)
+        text
       );
 
       await ipcRenderer.invoke("cloud-upload", {
@@ -93,7 +98,7 @@ class ConfigUtil {
       });
     } else {
       let syncUtil = await SyncService.getSyncUtil();
-      let configBlob = new Blob([JSON.stringify(config)], {
+      let configBlob = new Blob([text], {
         type: "application/json",
       });
       await syncUtil.uploadFile(type + ".json", "config", configBlob);
@@ -456,6 +461,9 @@ class ConfigUtil {
         "customFonts",
         "customDicts",
         "bookCollection",
+        // 「想读」书单（本应用自有，引擎的配置列表里没有）
+        WANTED_BOOKS_KEY,
+        WANTED_SYNC_KEY,
       ];
       for (let i = 0; i < configList.length; i++) {
         let item = configList[i];
