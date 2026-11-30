@@ -77,3 +77,9 @@
   flex-direction: column;
   margin-bottom: 4px;
 }
+.ai-overview-source {
+  margin-bottom: 10px;
+}
+.ai-overview-context {
+  margin-top: 6px;
+}

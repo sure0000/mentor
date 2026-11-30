@@ -616,7 +616,7 @@ const PopupDict = (props: PopupDictProps) => {
             {(state.isAiWaiting || state.aiAnswer) && (
               <div className="dict-ai-answer-container">
                 <div className="dict-ai-answer-title">
-                  <span className="icon-idea dict-ai-answer-icon"></span>
+                  <span className="icon-ai-assist dict-ai-answer-icon"></span>
                   <Trans>AI Encyclopedia</Trans>
                 </div>
                 {state.isAiWaiting && !state.aiAnswer ? (

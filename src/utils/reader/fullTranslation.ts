@@ -20,6 +20,7 @@ import {
   injectTranslationStyle,
   TranslationUnit,
 } from "./segmentTranslation";
+import { chunkTexts, runPool } from "./translationBatch";
 
 declare var window: any;
 
@@ -37,6 +38,11 @@ export interface TranslationJob {
 // 单次请求的上限：LLM 需要逐条对齐返回，批次过大容易长度不一致
 const BATCH_MAX_ITEMS = 30;
 const BATCH_MAX_CHARS = 3500;
+// 批量翻译是非流式请求，要等整批译完才能显示：首批取小，当前页先出译文
+const FIRST_BATCH_MAX_ITEMS = 6;
+const FIRST_BATCH_MAX_CHARS = 600;
+// 同时进行的批量请求数；过大容易触发服务商限流
+const BATCH_CONCURRENCY = 3;
 // 自动模式每次翻页最多预翻的字符数（当前页往后）
 const AUTO_LOOKAHEAD_CHARS = 4000;
 
@@ -139,22 +145,14 @@ let session: Session | null = null;
 const currentChapter = (rendition: any): string =>
   String(rendition?.getPosition?.()?.chapterDocIndex ?? rendition?.tempLocation?.chapterDocIndex ?? "0");
 
-const chunk = (texts: string[]): string[][] => {
-  const batches: string[][] = [];
-  let batch: string[] = [];
-  let size = 0;
-  for (const text of texts) {
-    if (batch.length && (batch.length >= BATCH_MAX_ITEMS || size + text.length > BATCH_MAX_CHARS)) {
-      batches.push(batch);
-      batch = [];
-      size = 0;
-    }
-    batch.push(text);
-    size += text.length;
-  }
-  if (batch.length) batches.push(batch);
-  return batches;
-};
+const chunk = (texts: string[], quickStart = false): string[][] =>
+  chunkTexts(texts, {
+    maxItems: BATCH_MAX_ITEMS,
+    maxChars: BATCH_MAX_CHARS,
+    ...(quickStart
+      ? { firstMaxItems: FIRST_BATCH_MAX_ITEMS, firstMaxChars: FIRST_BATCH_MAX_CHARS }
+      : {}),
+  });
 
 /** 翻译一批文本并写入指定章节缓存；失败的文本记录到 failed */
 const translateBatch = async (
@@ -299,11 +297,20 @@ const translateAhead = async (s: Session, doc: Document) => {
     size += src.length;
   }
   const pending = pendingOf(s.book.key, chapter, texts, s.failed);
-  for (const batch of chunk(pending)) {
-    if (session !== s || currentChapter(s.rendition) !== chapter) return;
-    await translateBatch(s.book, chapter, batch, s.failed);
-    await fillDoc(s, doc);
-  }
+  const isActive = () => session === s && currentChapter(s.rendition) === chapter;
+  // 多批并发请求，但插入译文（会重新定位页面）必须串行
+  let fills: Promise<unknown> = Promise.resolve();
+  await runPool(
+    chunk(pending, true),
+    BATCH_CONCURRENCY,
+    async (batch) => {
+      await translateBatch(s.book, chapter, batch, s.failed);
+      if (!isActive()) return;
+      fills = fills.catch(() => undefined).then(() => fillDoc(s, doc));
+      await fills;
+    },
+    isActive
+  );
 };
 
 /** 阅读器每次渲染/翻页后调用 */
@@ -337,9 +344,9 @@ export const translateParagraphs = async (
   texts: string[],
   failed: Set<string>
 ): Promise<Record<string, string>> => {
-  for (const batch of chunk(pendingOf(book.key, chapter, texts, failed))) {
-    await translateBatch(book, chapter, batch, failed);
-  }
+  await runPool(chunk(pendingOf(book.key, chapter, texts, failed), true), BATCH_CONCURRENCY, (batch) =>
+    translateBatch(book, chapter, batch, failed)
+  );
   return getCachedTranslations(book.key, chapter);
 };
 
@@ -379,11 +386,16 @@ const runJob = async (
   let done = 0;
   setJob({ bookKey: s.book.key, scope, done, total, status: "running" });
   for (const c of plan) {
-    for (const batch of chunk(c.pending)) {
+    const batches = chunk(c.pending, c === plan[0]);
+    // 每次排队一组批次并发翻译，仍与自动预翻共用队列，避免重复请求同一段
+    for (let i = 0; i < batches.length; i += BATCH_CONCURRENCY) {
       if (token !== jobToken || session !== s) return;
-      batch.forEach((t) => s.failed.delete(t));
-      await enqueue(s, () => translateBatch(s.book, c.chapter, batch, s.failed));
-      done += batch.length;
+      const group = batches.slice(i, i + BATCH_CONCURRENCY);
+      group.forEach((batch) => batch.forEach((t) => s.failed.delete(t)));
+      await enqueue(s, () =>
+        Promise.all(group.map((batch) => translateBatch(s.book, c.chapter, batch, s.failed)))
+      );
+      done += group.reduce((n, batch) => n + batch.length, 0);
       if (token !== jobToken) return;
       setJob({ bookKey: s.book.key, scope, done, total, status: "running" });
       if (c.chapter === currentChapter(s.rendition)) {

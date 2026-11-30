@@ -84,8 +84,17 @@ export const buildQaPrompt = (params: {
   passages: ScoredPassage[];
   history: ChatTurn[];
   spoilerSafe: boolean;
+  /** v3 K-B：知识模式下模型对本书的了解（主线、本章要点、前文概念），不是原文 */
+  background?: string;
 }) => {
   const parts: string[] = [`书名：《${params.bookTitle}》`];
+  if (params.background) {
+    parts.push(
+      "<book_background>\n" +
+        params.background +
+        "\n</book_background>\n（以上是你此前对本书的了解，不是原文：可用来定位与联系前后文；回答中依据它而非原文的内容，按书外补充的格式标出，且不能作为出处引用。）"
+    );
+  }
   if (params.spoilerSafe) {
     parts.push("（读者开启了防剧透：只提供了当前位置之前的内容。不要透露后文情节或结论。）");
   }

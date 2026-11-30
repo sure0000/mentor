@@ -41,8 +41,29 @@ export const legacyThemeColorMap: Record<string, string> = {
   "rgba(89, 68, 41,1)": readerPresetThemes[1].textColor,
   "rgba(54, 80, 62,1)": readerPresetThemes[2].textColor,
 };
-export const isNightReaderBg = (color: string) =>
-  color === NIGHT_BG || color === "rgba(44,47,49,1)";
+// 按亮度判断是否为深色背景：夜间、深林、深海、深棕等深色预设与自定义深色都算夜间，
+// 阅读器界面（面板、菜单、提示）随之切到深色，避免浅色面板压在深色书页上
+export const isNightReaderBg = (color: string | undefined | null) => {
+  if (!color) return false;
+  let rgb: number[] | null = null;
+  const hex = color.trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+  if (hex) {
+    const h =
+      hex[1].length === 3
+        ? hex[1].split("").map((c) => c + c).join("")
+        : hex[1];
+    rgb = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+  } else {
+    const m = color.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+    if (m) rgb = [m[1], m[2], m[3]].map(Number);
+  }
+  if (!rgb) return false;
+  const [r, g, b] = rgb.map((v) => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.2;
+};
 // 微信读书默认的宋体阅读字体；以引号开头，会被当作系统字体栈直接写入 CSS
 export const SERIF_FONT_STACK =
   '"Source Han Serif SC", "Noto Serif CJK SC", "Songti SC", "STSong", "SimSun", Georgia, serif';

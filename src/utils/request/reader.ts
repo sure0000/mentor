@@ -41,27 +41,37 @@ const runStream = async (
   system: string,
   prompt: string,
   onMessage: StreamCallback,
-  purpose: "translate" | "dict" | "assistance"
+  purpose: "translate" | "dict" | "assistance",
+  // 调用方不再需要结果时（弹窗关闭、换了原文）中止请求，避免继续占用连接与额度
+  signal?: AbortSignal
 ) => {
+  let failed = false;
   try {
-    await aiStreamText({
+    const handle = aiStreamText({
       system,
       prompt,
       purpose,
       onText: (text) => onMessage({ text }),
-    }).done;
+    });
+    if (signal) {
+      if (signal.aborted) handle.cancel();
+      else signal.addEventListener("abort", handle.cancel, { once: true });
+    }
+    await handle.done;
   } catch (error) {
+    failed = true;
     notifyUnavailable(error);
   }
   onMessage({ done: true });
-  return { done: true };
+  return { done: true, failed };
 };
 
 export const getTransStream = async (
   text: string,
   from: string,
   to: string,
-  onMessage: StreamCallback
+  onMessage: StreamCallback,
+  signal?: AbortSignal
 ) =>
   runStream(
     "",
@@ -71,7 +81,8 @@ export const getTransStream = async (
       text,
     }),
     onMessage,
-    "translate"
+    "translate",
+    signal
   );
 
 export const getDictionaryStream = async (

@@ -1,7 +1,13 @@
+/* 读者怎么看：章节页里折叠显示（虚线框），全书页里作为独立页面（无边框） */
 .ai-peer-card {
+  --peer-accent: rgb(0, 150, 160);
   padding: 10px 12px;
-  border-radius: 8px;
+  border-radius: var(--radius-md, 8px);
   border: 1px dashed var(--divider);
+}
+.ai-peer-card-page {
+  padding: 0;
+  border: none;
 }
 .ai-peer-head {
   display: flex;
@@ -10,52 +16,157 @@
   cursor: pointer;
   user-select: none;
 }
+.ai-peer-card-page .ai-peer-head {
+  margin-bottom: 10px;
+  cursor: default;
+  opacity: 1;
+}
+.ai-peer-card-page .ai-peer-head-title {
+  font-size: 15px;
+  font-weight: 600;
+}
 /* 与书中内容、AI 解释区分：读者观点有单独标识 */
 .ai-peer-badge {
   font-size: 11px;
   font-weight: normal;
-  padding: 0 6px;
-  border-radius: 8px;
-  border: 1px solid rgb(0, 150, 160);
-  color: rgb(0, 150, 160);
+  line-height: 18px;
+  padding: 0 8px;
+  border-radius: 9px;
+  color: var(--peer-accent, rgb(0, 150, 160));
+  background: rgba(0, 150, 160, 0.1);
 }
+
+/* 总体印象：页首的引言块 */
 .ai-peer-overall {
-  margin: 6px 0;
+  margin: 4px 0 14px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md, 8px);
+  background: var(--hover-bg);
+  line-height: 1.7;
 }
-.ai-peer-group {
-  margin-top: 8px;
-  padding-left: 8px;
-  border-left: 3px solid var(--divider);
-}
-.ai-peer-gains {
-  border-left-color: rgb(40, 160, 90);
-}
-.ai-peer-difficulties {
-  border-left-color: rgb(140, 70, 200);
-}
-.ai-peer-controversies {
-  border-left-color: rgb(220, 120, 20);
-}
-.ai-peer-misreadings {
-  border-left-color: rgb(200, 60, 60);
-}
-.ai-peer-point {
-  margin: 4px 0 6px;
-}
-.ai-peer-example {
-  margin-top: 2px;
+.ai-peer-overall-label {
+  margin-bottom: 2px;
   font-size: 12px;
   color: var(--text-weak);
-  font-style: italic;
 }
+
+/* 四类观点：每类一块，带色点标题与条数 */
+.ai-peer-group {
+  --peer-color: var(--text-weak);
+  margin-top: 14px;
+}
+.ai-peer-gains {
+  --peer-color: rgb(40, 160, 90);
+}
+.ai-peer-difficulties {
+  --peer-color: rgb(140, 70, 200);
+}
+.ai-peer-controversies {
+  --peer-color: rgb(220, 120, 20);
+}
+.ai-peer-misreadings {
+  --peer-color: rgb(200, 60, 60);
+}
+.ai-peer-quotes {
+  --peer-color: rgb(0, 150, 160);
+}
+.ai-peer-group-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.ai-peer-group-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--peer-color);
+  flex-shrink: 0;
+}
+.ai-peer-group-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+.ai-peer-group-count {
+  font-size: 12px;
+  color: var(--text-weak);
+}
+/* 章节页的折叠区仍用旧的 ai-preview-label 标题：保留左侧色条 */
+.ai-peer-card:not(.ai-peer-card-page) .ai-peer-group {
+  margin-top: 8px;
+  padding-left: 8px;
+  border-left: 3px solid var(--peer-color);
+}
+.ai-peer-point {
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md, 8px);
+  background: var(--hover-bg);
+  box-shadow: inset 3px 0 0 var(--peer-color);
+}
+.ai-peer-card:not(.ai-peer-card-page) .ai-peer-point {
+  padding: 0;
+  margin: 4px 0 6px;
+  background: none;
+  box-shadow: none;
+}
+.ai-peer-point-text {
+  line-height: 1.6;
+}
+.ai-peer-example {
+  margin-top: 4px;
+  padding-left: 8px;
+  border-left: 2px solid var(--divider);
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-weak);
+}
+.ai-peer-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+.ai-peer-chip {
+  max-width: 100%;
+  padding: 0 8px;
+  border-radius: 9px;
+  font-size: 11px;
+  line-height: 18px;
+  background: var(--input-bg);
+  color: var(--text-color);
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ai-peer-chip:hover {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+.ai-peer-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--divider);
+  font-size: 12px;
+}
+.ai-peer-spacer {
+  flex: 1;
+}
+
+/* 选豆瓣条目 */
 .ai-peer-candidates {
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 .ai-peer-candidate {
-  padding: 6px 8px;
-  border-radius: 6px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md, 8px);
   cursor: pointer;
 }
 .ai-peer-candidate:hover {
@@ -64,17 +175,23 @@
 .ai-peer-candidate-title {
   font-weight: 600;
 }
-.ai-peer-quotes {
-  border-left-color: rgb(0, 150, 160);
-}
+
+/* 读者摘录 */
 .ai-peer-quote {
   display: flex;
   flex-direction: column;
-  margin: 4px 0;
+  gap: 2px;
+  margin: 0 0 6px;
+  padding: 6px 10px;
+  border-radius: var(--radius-md, 8px);
   cursor: pointer;
+}
+.ai-peer-quote:hover {
+  background: var(--hover-bg);
 }
 .ai-peer-quote:hover .ai-peer-quote-text {
   text-decoration: underline dashed rgba(0, 150, 160, 0.75);
+  text-underline-offset: 3px;
 }
 .ai-peer-quote-meta {
   font-size: 11px;
@@ -82,4 +199,5 @@
 }
 .ai-peer-quote-text {
   font-size: 13px;
+  line-height: 1.6;
 }

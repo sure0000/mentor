@@ -234,7 +234,7 @@ const ShelfCategoryItem: React.FC<ShelfCategoryItemProps> = (props) => {
                     onOpen(name);
                   }}
                 >
-                  <span className="icon-folder action-menu-icon"></span>
+                  <span className="icon-folder-open action-menu-icon"></span>
                   <p className="action-name">{t("Open")}</p>
                 </div>
                 <div

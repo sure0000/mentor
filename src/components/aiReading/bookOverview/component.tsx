@@ -28,6 +28,19 @@ import {
 import { loadReadingGoals } from "../../../utils/aiReading/readingGoalsService";
 import { loadChapterPoints } from "../../../utils/aiReading/chapterPointsService";
 import { loadChapterMarks } from "../../../utils/aiReading/readingMarksService";
+import {
+  ProfileJobState,
+  cancelProfileJob,
+  getCompanionSource,
+  getProfileJob,
+  loadBookProfile,
+  startProfileJob,
+  subscribeProfileJob,
+} from "../../../utils/aiReading/bookProfileService";
+import { estimateProfileCost, profileChapters } from "../../../utils/aiReading/bookProfile";
+import { profileJobText } from "../readingCompanion/profileJobText";
+import "../chapterPreview/chapterPreview.css";
+import "../qaAnswer/qaAnswer.css";
 import "../chapterPoints/chapterPoints.css";
 import "./bookOverview.css";
 
@@ -49,6 +62,11 @@ const BookOverview = ({ index, onBack, onOpenChapter }: BookOverviewProps) => {
     loadBookGuide(index.bookKey)
   );
   const [jobState, setJobState] = useState<GuideJobState | null>(null);
+  const [profileJob, setProfileJob] = useState<ProfileJobState | null>(() =>
+    getProfileJob(index.bookKey)
+  );
+  // 本书伴读来源：知识模式下导读凭模型对本书的了解一次生成，不逐章读原文
+  const [source, setSource] = useState(() => getCompanionSource(index));
   // 阅读目标在「全书」标签单独设置；这里只用于按目标调整核心 / 可略读
   const [goals] = useState<ReadingGoals | null>(() =>
     loadReadingGoals(index.bookKey)
@@ -65,8 +83,54 @@ const BookOverview = ({ index, onBack, onOpenChapter }: BookOverviewProps) => {
     [index.bookKey]
   );
 
+  useEffect(
+    () =>
+      subscribeProfileJob((s) => {
+        const mine = s && s.bookKey === index.bookKey ? s : null;
+        setProfileJob(mine);
+        setSource(getCompanionSource(index));
+        if (mine?.phase === "done") setGuide(loadBookGuide(index.bookKey));
+      }),
+    [index]
+  );
+
+  const isProfileRunning =
+    profileJob?.phase === "identify" || profileJob?.phase === "profile";
   const isRunning =
-    jobState?.phase === "chapters" || jobState?.phase === "summary";
+    jobState?.phase === "chapters" ||
+    jobState?.phase === "summary" ||
+    isProfileRunning;
+  const isKnowledge = source !== "text";
+
+  const handleStartProfile = async () => {
+    if (!hasAiBackend()) {
+      toast.error(t("AI_GUIDE_NO_SERVICE"));
+      return;
+    }
+    const count = profileChapters(index).length;
+    if (count === 0) {
+      toast.error(t("No chapter has enough text to analyze"));
+      return;
+    }
+    const est = estimateProfileCost(count);
+    const message =
+      `<b>${t("Generate book overview")}</b><br/><br/>` +
+      `${t("AI_PROFILE_ESTIMATE_INTRO")}` +
+      `<br/><br/>${t("Chapters")}: ${count}` +
+      `<br/>${t("AI calls")}: ${est.calls}` +
+      `<br/>${t("Characters to send")}: ${Math.round(est.chars / 1000)}k` +
+      `<br/>${t("Estimated cost")}: $${est.costLow.toFixed(3)} – $${est.costHigh.toFixed(2)}`;
+    const ok = await vexComfirmAsync(message, "Start", "Cancel");
+    if (!ok) return;
+    startProfileJob(
+      {
+        name: currentBook?.name || "",
+        author: currentBook?.author,
+        publisher: currentBook?.publisher,
+      },
+      index
+    );
+  };
 
   const handleStart = async () => {
     if (!hasAiBackend()) {
@@ -157,6 +221,34 @@ const BookOverview = ({ index, onBack, onOpenChapter }: BookOverviewProps) => {
 
   const stale = guide && !isRunning ? isGuideStale(index, guide) : false;
 
+  // 知识模式：书外背景（写作背景、思想渊源、主要批评、相关书目）
+  const renderContext = () => {
+    const ctx = loadBookProfile(index)?.context;
+    if (!ctx) return null;
+    const lists: { label: string; items: string[] }[] = [
+      { label: t("Intellectual roots"), items: ctx.influences },
+      { label: t("Main critiques"), items: ctx.critiques },
+      { label: t("Related books"), items: ctx.related },
+    ].filter((l) => l.items.length > 0);
+    if (!ctx.background && lists.length === 0) return null;
+    return (
+      <div className="ai-points-section ai-qa-extra">
+        <div className="ai-qa-extra-label">{t("Background (not from the book)")}</div>
+        {ctx.background && <div>{ctx.background}</div>}
+        {lists.map((l) => (
+          <div key={l.label} className="ai-overview-context">
+            <div className="ai-points-label">{l.label}</div>
+            <ul className="ai-preview-questions">
+              {l.items.map((x) => (
+                <li key={x}>{x}</li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+    );
+  };
+
   // F6 概念演变：只读已有的本章要点 / 章节标注缓存，不调用 AI
   const conceptUsages = (term: string) =>
     collectConceptUsages(
@@ -185,12 +277,35 @@ const BookOverview = ({ index, onBack, onOpenChapter }: BookOverviewProps) => {
 
       {renderJob()}
 
-      {!guide && !jobState && (
+      {profileJob && profileJob.phase !== "done" && (
+        <div className="ai-overview-job">
+          {isProfileRunning && <span className="icon-loading ai-guide-spin"></span>}
+          <span>{profileJobText(t, profileJob)}</span>
+          {isProfileRunning && (
+            <span
+              className="ai-guide-link"
+              onClick={() => cancelProfileJob(index.bookKey)}
+            >
+              {t("Stop")}
+            </span>
+          )}
+        </div>
+      )}
+      {profileJob?.phase === "done" && profileJob.unfamiliar && !guide && (
+        <div className="ai-overview-job">{t("AI_PROFILE_UNFAMILIAR")}</div>
+      )}
+
+      {!guide && !jobState && !isProfileRunning && (
         <div className="ai-points-empty">
           <div className="ai-guide-hint" style={{ textAlign: "center" }}>
-            {t("AI_GUIDE_OVERVIEW_INTRO")}
+            {isKnowledge
+              ? t("AI_PROFILE_OVERVIEW_INTRO")
+              : t("AI_GUIDE_OVERVIEW_INTRO")}
           </div>
-          <div className="ai-points-button" onClick={handleStart}>
+          <div
+            className="ai-points-button"
+            onClick={isKnowledge ? handleStartProfile : handleStart}
+          >
             {t("Generate book overview")}
           </div>
         </div>
@@ -198,6 +313,12 @@ const BookOverview = ({ index, onBack, onOpenChapter }: BookOverviewProps) => {
 
       {guide && (
         <div className="ai-points-body">
+          {guide.source === "knowledge" && (
+            <div className="ai-guide-hint ai-overview-source">
+              <span className="ai-knowledge-badge">{t("From model knowledge")}</span>{" "}
+              {t("AI_PROFILE_SOURCE_HINT")}
+            </div>
+          )}
           <div className="ai-points-section">
             <div className="ai-points-label">
               {t("Main thread of the book")}
@@ -326,6 +447,8 @@ const BookOverview = ({ index, onBack, onOpenChapter }: BookOverviewProps) => {
             </div>
           )}
 
+          {guide.source === "knowledge" && renderContext()}
+
           <div className="ai-points-footer">
             <span className="ai-guide-hint">
               {t("Total cost")} {usd(guide.costUsd)}
@@ -334,7 +457,10 @@ const BookOverview = ({ index, onBack, onOpenChapter }: BookOverviewProps) => {
                 : ""}
             </span>
             {!isRunning && (
-              <span className="ai-guide-link" onClick={handleStart}>
+              <span
+                className="ai-guide-link"
+                onClick={isKnowledge ? handleStartProfile : handleStart}
+              >
                 {stale ? t("Update overview") : t("Regenerate overview")}
               </span>
             )}

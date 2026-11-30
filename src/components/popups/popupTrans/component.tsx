@@ -19,6 +19,7 @@ import {
   isCustomRendererPlugin,
 } from "../../../utils/plugins/customPlugin";
 import { useAppStore } from "../../../store/useAppStore";
+import { makeTransKey, popupTransCache } from "./transCache";
 
 export interface PopupTransProps {
   isDockedRight: boolean;
@@ -55,6 +56,49 @@ const PopupTrans = (props: PopupTransProps) => {
 
   const textAccumulator = useRef<string>("");
   const updateInterval = useRef<ReturnType<typeof setInterval> | null>(null);
+  // 每次翻译递增；旧请求的回调据此丢弃，避免换了原文后两路流式结果混在一起
+  const requestIdRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
+
+  /** 开始新一次翻译：中止上一次仍在进行的 AI 请求 */
+  const beginRequest = () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const id = ++requestIdRef.current;
+    if (updateInterval.current) {
+      clearInterval(updateInterval.current);
+      updateInterval.current = null;
+    }
+    textAccumulator.current = "";
+    return {
+      signal: controller.signal,
+      isCurrent: () => id === requestIdRef.current,
+    };
+  };
+
+  /** 流式片段：首个片段立即显示，之后交给定时器按 150ms 合并刷新 */
+  const appendChunk = (chunk: string) => {
+    const isFirst = !textAccumulator.current;
+    textAccumulator.current += chunk;
+    if (isFirst) {
+      const text = textAccumulator.current;
+      setState((prev) => ({ ...prev, translatedText: text, isAiWaiting: false }));
+    }
+  };
+
+  /** AI 译文命中缓存时直接显示 */
+  const showCached = (key: string) => {
+    const cached = popupTransCache.get(key);
+    if (cached === undefined) return false;
+    setState((prev) => ({
+      ...prev,
+      translatedText: cached,
+      isFinishOutput: true,
+      isAiWaiting: false,
+    }));
+    return true;
+  };
 
   const startUpdateInterval = () => {
     if (updateInterval.current) {
@@ -86,6 +130,8 @@ const PopupTrans = (props: PopupTransProps) => {
   };
 
   const handleTrans = async (text: string) => {
+    const request = beginRequest();
+    setState((prev) => ({ ...prev, translatedText: "", isFinishOutput: false }));
     if (
       ConfigService.getReaderConfig("transService") &&
       ConfigService.getReaderConfig("transService") !==
@@ -114,6 +160,7 @@ const PopupTrans = (props: PopupTransProps) => {
         plugin.config as PluginConfig
       )
         .then((res: string) => {
+          if (!request.isCurrent()) return;
           if (res.startsWith("https://")) {
             openExternalUrl(res, true, "trans");
             let docs = getIframeDoc(currentBook);
@@ -130,6 +177,7 @@ const PopupTrans = (props: PopupTransProps) => {
           }
         })
         .catch((err) => {
+          if (!request.isCurrent()) return;
           toast.error(
             t("Translation failed") +
               ": " +
@@ -163,29 +211,39 @@ const PopupTrans = (props: PopupTransProps) => {
         text,
       });
       let config: any = plugin.config || {};
-      textAccumulator.current = "";
+      const cacheKey = makeTransKey(
+        "custom-ai-trans-plugin:" + (config.modelId || ""),
+        ConfigService.getReaderConfig("transSource") || "",
+        targetLang,
+        text
+      );
+      if (showCached(cacheKey)) return;
       setState((prev) => ({ ...prev, isAiWaiting: true }));
       startUpdateInterval();
-      await chatStream(
-        config.endpoint,
-        config.providerId,
-        config.apiKey,
-        config.modelId,
-        systemPrompt,
-        [],
-        (result) => {
-          if (result && result.done) {
-            return;
-          }
-          if (result && result.text) {
-            if (!textAccumulator.current) {
-              setState((prev) => ({ ...prev, isAiWaiting: false }));
-            }
-            textAccumulator.current += result.text;
-          }
-        }
-      );
+      let failed = false;
+      try {
+        await chatStream(
+          config.endpoint,
+          config.providerId,
+          config.apiKey,
+          config.modelId,
+          systemPrompt,
+          [],
+          (result) => {
+            if (!request.isCurrent() || !result || result.done) return;
+            if (result.text) appendChunk(result.text);
+          },
+          request.signal
+        );
+      } catch (error) {
+        failed = true;
+        console.error(error);
+      }
+      if (!request.isCurrent()) return;
       stopUpdateInterval();
+      if (!failed && !request.signal.aborted && textAccumulator.current.trim()) {
+        popupTransCache.set(cacheKey, textAccumulator.current);
+      }
       textAccumulator.current = "";
       setState((prev) => ({
         ...prev,
@@ -210,23 +268,34 @@ const PopupTrans = (props: PopupTransProps) => {
       if (targetLang === "Traditional Chinese") {
         targetLang = "繁体中文";
       }
-      textAccumulator.current = "";
-      startUpdateInterval();
-      await getTransStream(
-        text,
-        ConfigService.getReaderConfig("transSource") || "Automatic",
+      const from = ConfigService.getReaderConfig("transSource") || "Automatic";
+      const to =
         ConfigService.getReaderConfig("transTarget") ||
-          getDefaultTransTarget(plugin.langList),
-        (result) => {
-          if (result && result.done) {
-            return;
-          }
-          if (result && result.text) {
-            textAccumulator.current += result.text;
-          }
-        }
+        getDefaultTransTarget(plugin.langList);
+      const cacheKey = makeTransKey(
+        "official-ai-trans-plugin:" +
+          (ConfigService.getReaderConfig("aiTranslateModel") || ""),
+        from,
+        to,
+        text
       );
+      if (showCached(cacheKey)) return;
+      startUpdateInterval();
+      const res = await getTransStream(
+        text,
+        from,
+        to,
+        (result) => {
+          if (!request.isCurrent() || !result || result.done) return;
+          if (result.text) appendChunk(result.text);
+        },
+        request.signal
+      );
+      if (!request.isCurrent()) return;
       stopUpdateInterval();
+      if (!res.failed && !request.signal.aborted && textAccumulator.current.trim()) {
+        popupTransCache.set(cacheKey, textAccumulator.current);
+      }
       textAccumulator.current = "";
       setState((prev) => ({ ...prev, isFinishOutput: true }));
     }
@@ -248,7 +317,6 @@ const PopupTrans = (props: PopupTransProps) => {
         if (pluginList.length > 0) {
           setState((prev) => ({ ...prev, transService: pluginList[0].key }));
           ConfigService.setReaderConfig("transService", pluginList[0].key);
-          await new Promise((resolve) => setTimeout(resolve, 100));
         } else if (isAiAvailable("translate")) {
           setState((prev) => ({
             ...prev,
@@ -267,6 +335,9 @@ const PopupTrans = (props: PopupTransProps) => {
       handleTransRef.current(nextOriginalText);
     })();
     return () => {
+      // 弹窗关闭：作废并中止仍在进行的请求
+      requestIdRef.current++;
+      abortRef.current?.abort();
       if (updateInterval.current) {
         clearInterval(updateInterval.current);
         updateInterval.current = null;

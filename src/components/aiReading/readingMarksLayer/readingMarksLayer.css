@@ -111,3 +111,11 @@
 .ai-note-card-link:hover {
   color: var(--brand);
 }
+
+/* v3 K-B：页边注「回指前文」 */
+.ai-note-card-callback {
+  border-top-color: rgb(40, 150, 90);
+}
+.ai-note-card-badge-callback {
+  background: rgb(40, 150, 90);
+}

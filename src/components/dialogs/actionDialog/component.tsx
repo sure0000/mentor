@@ -188,7 +188,7 @@ const ActionDialog = (props: Pick<ActionDialogProps, "left" | "top">) => {
     [
       {
         key: "detail",
-        icon: "icon-idea-line",
+        icon: "icon-detail",
         label: "Details",
         onClick: handleDetailBook,
       },
@@ -200,27 +200,27 @@ const ActionDialog = (props: Pick<ActionDialogProps, "left" | "top">) => {
       },
       {
         key: "move",
-        icon: "icon-folder",
+        icon: "icon-folder-move",
         label: "Move to category",
         onClick: handleAddShelf,
         divider: true,
       },
       {
         key: "collection",
-        icon: "icon-stack",
+        icon: "icon-collection-add",
         label: "Add to collection",
         onClick: handleAddCollection,
         hidden: isCollection,
       },
       {
         key: "top",
-        icon: "icon-pin",
+        icon: isTop ? "icon-unpin" : "icon-pin",
         label: isTop ? "Unpin from top" : "Pin to top",
         onClick: isTop ? handleCancelTopBook : handleTopBook,
       },
       {
         key: "mark",
-        icon: "icon-check",
+        icon: "icon-book-read",
         label: "Mark as",
         submenu: "mark",
         divider: true,
@@ -240,7 +240,7 @@ const ActionDialog = (props: Pick<ActionDialogProps, "left" | "top">) => {
       },
       {
         key: "dissolve",
-        icon: "icon-close",
+        icon: "icon-ungroup",
         label: "Dissolve collection",
         onClick: handleDissolveCollection,
         divider: true,

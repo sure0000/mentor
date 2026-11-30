@@ -631,3 +631,99 @@ AI 归纳部分需在应用中配置 AI 服务后实测。
 | FIX-6 | 核心观点的进一步功能正在生成时点另一个按钮：界面切到新按钮但请求被静默丢弃，只显示空结果 | 先停掉正在生成的请求再开始新的；旧请求的回调不再更新界面 |
 | FIX-7 | 面板每次翻页重渲染时都同步读取全部章节的伴读缓存文件（本章标签也读） | 全书相关缓存只在「全书」标签读取；本章读前内容随换章 / 标注更新才重读 |
 | FIX-8 | 预读卡、回顾卡、「没看懂」卡固定在右侧，被伴读面板（380px）挡住 | 面板打开时这些卡片让到面板左侧 |
+
+## 提醒事项「mentor」列表的一轮修正（2026-11-29）
+
+| # | 问题 | 处理 |
+| --- | --- | --- |
+| R-1 | 「读者怎么看」页面难看：四类观点挤在细色条里，章节链接是蓝色文字串 | 改为整体印象引言块 + 每类带色点标题与条数 + 每条观点一张浅底卡片（左侧色条）+ 章节以胶囊显示；独立页面去掉折叠箭头与虚线框。章节页的折叠区保持原样式 |
+| R-2 | 伴读面板固定 380px | 左边缘可拖动（`mousemove` 节流，至少给书页留 360px，最小 320px），双击恢复默认，宽度存 `aiCompanionPanelWidth`；宽度写到根节点 `--companion-width`，预读卡等浮层随之让位 |
+| R-3 | 本章下拉大量重复（PDF 按页切分，每页继承章标题，实测一本 849 页的 PDF 下拉有 849 项） | `chapterGroups.ts`：相邻且同名的文档合并为一章（不相邻的同名节，如每章末的「习题」，保持独立）；下拉按章列出，同章多页时显示「第 n/m 页」；翻到所选章的任一页即恢复跟随 |
+| R-4 | 全书与本章分工不清：全书标签底部又有一份章节列表 | 全书标签只保留全书级功能（导读、目标、读者怎么看、全书标注、读书笔记），顶部一句话说明分工；章节切换只在本章标签的下拉里。全书导读的章节地图仍可「打开本章伴读」 |
+| R-5 | 伴读只能在面板里用 | 正文入口：① 章节标题旁的「本章伴读」胶囊（只在建过索引、可分析的章节显示，已生成时显示核心观点数；设置 > AI 可关闭；固定版式没有标题元素，不显示）；② 划线菜单底部新增伴读行（辅助阅读 / 知识关联 / 拓展阅读），对任意选中文字在书页旁浮动显示结果（`SelectionCompanion`，与「没看懂」同一位置、互斥），不落盘 |
+| R-6 | 划线菜单的自定义没什么用，全书搜索不必放在划线菜单 | 删除自定义入口、自定义对话框与 store 字段，菜单固定为 10 项 / 2 行；去掉「全书搜索」，快捷键 Ctrl+Shift+F 直接搜索选中文字。旧的 `popupOptionOrder` / `popupOptionEnabled` 配置不再读取 |
+
+修改：`readingCompanion`、`companionPanel`、`peerSummaryCard`、`chapterPreview.css`、`explainPanel`、`readingMarksLayer`（抽出 `pageDocs.ts`）、`readingMarksService`（抽出 `runSelectionAction`）、`popupOption`、`popupMenu`、`popupList`、`mouseEvent.ts`、`aiSetting`、`pages/reader`、`useAppStore`；新增 `chapterGroups.ts`（+ 单测）、`pageDocs.ts`、`selectionCompanion/`、`headingHint/`；删除 `dialogs/popupOptionDialog/`。
+
+## v3 阶段 K-A：书籍识别与知识导读（2026-11-30）
+
+设计见 `docs/ai-reading/proactive-companion-design.md` §4（K1 / K2）。模型认识的书不再逐章读原文，直接凭模型对本书的了解生成导读与各章读前内容。
+
+| # | 决策 | 理由 |
+| --- | --- | --- |
+| K-1 | 打开伴读面板、索引就绪后自动识别本书（一次短调用：书名、作者、出版社、目录、正文开头 500 字），结果存 `identity.json`；没配置 AI 时跳过 | 识别便宜且决定后续走哪条路径，不该让用户先做选择 |
+| K-2 | 熟悉度不采信模型自述：要求模型凭记忆给出 3–5 章正文中必然出现的关键词（探针），程序在本地原文中规范化匹配。命中率 ≥ 60% 为 familiar，30–60% 为 partial，否则 unfamiliar；与标题重合的词、过短的英文词不计 | 模型常把同名书、续作混为「认识」；探针能直接测出它对**这一版**是否真的了解 |
+| K-3 | 书籍档案一次调用（章节 > 40 时分批），输入只有章节 id、标题、字数和开头 200 字；输出导读 + 每章问题 / 核心观点 / 难点 / 关键术语 + 书外背景，存 `profile.json` | 替代「逐章要点 N 次 + 汇总 1 次」；章节开头用来把模型记忆对齐到本书的实际切分 |
+| K-4 | 档案中的导读与 `BookGuide` 同构，写入 `guide.json` 并标 `source: "knowledge"`；`isGuideStale` 对知识导读恒为 false | 预读卡、导读页、阅读目标、回顾卡等现有组件不改即可使用 |
+| K-5 | 档案按「章」生成（相邻同名文档合并，PDF 一章多页）；新增 `entryForDoc` / `guideEntryFor`，知识导读下把文档映射到 docIndex 不超过它的最后一个条目 | 不合并时 PDF 的每一页都会成为一个「章节」 |
+| K-6 | 伴读来源由识别结果自动决定，「全书」标签新增「伴读来源」卡片：显示识别结果与探针命中率，可手动切换；切到原文模式时删除 `guide.json` 中的知识导读，切回时从 `profile.json` 恢复 | 自动判断可能错；切换不应丢失已生成的档案 |
+| K-7 | 不熟悉的书点「生成导读」时不硬写档案，提示并退回原文路径；用户手动选了知识模式时按「了解可能不完整」的提示词生成 | 避免对冷门书编造内容，同时尊重用户选择 |
+| K-8 | 来自模型知识的内容统一加「据模型了解」标识；书外背景沿用「书外补充」样式 | 设计 §1.5：读者要能分辨「书里写的」和「模型说的」 |
+| K-9 | 档案的说明语言遵守现有「注脚语言」设置；术语保持本书正文的语言 | 与章节标注一致；术语用于后续在原文中定位 |
+| K-10 | 识别进行中用户点「生成导读」时，识别完成后接着生成档案，不重复识别 | 打开面板时识别已在后台进行 |
+
+### 实测（《The Origin of Species》Standard Ebooks EPUB，deepseek-v4-pro，2026-11-29）
+
+| 项 | 结果 |
+| --- | --- |
+| 识别 | 识别为 The Origin of Species by Charles Darwin，genre = argument；探针 14 个词命中 13 个（93%），未命中的「slave-making ants」 |
+| 档案 | 23 章全部对齐（前言、附录、版权页正确标为可略读）；20 个核心概念的首次出现章节合理；背景、思想渊源、批评、相关书目齐全 |
+| 读前 | 翻到第三章时预读卡显示本章问题、前文概念（可跳转）、「容易卡住的地方 · 据模型了解」 |
+| 耗时 | 档案单次调用约 9 分钟（`durationMs` 529,782），主要是 deepseek-v4-pro 长输出慢；接口拿不到花费（$?） |
+
+### 对上游文件的修改
+
+无（只改伴读相关文件）。
+
+### 新增 / 修改的文件
+
+- 新增 `src/utils/aiReading/bookProfile.ts`（+ 单测 18 例）、`bookProfileService.ts`、`components/aiReading/readingCompanion/profileJobText.ts`
+- 修改 `bookGuide.ts`（`source` 字段、`entryForDoc` / `guideEntryFor`）、`bookGuideService.ts`（`saveBookGuide` 导出、`deleteBookGuide`、知识导读不过期）、`readingGoals.ts`（预读卡加档案问题与难点、按章映射）、`readingReview.ts`、`readingMarksService.ts`（`profileLanguageLine`）、`prompts.ts`（`bookIdentity` / `bookProfile` 两个可编辑提示词）
+- 修改 `readingCompanion`（伴读来源卡片、自动识别、清缓存时停止档案任务）、`bookOverview`（知识模式生成、来源标识、书外背景）、`chapterPreview`、`chapterCompanion`（共用 `loadChapterPreview`）、`aiSetting`（提示词列表）
+- `en.json`、`zh-CN.json` 追加 27 条文案
+
+### 已知限制
+
+- 档案单次输出较长，慢模型（实测 deepseek-v4-pro 约 9 分钟）等待久；后续可考虑流式显示进度或拆成「导读 + 各章条目」两次调用。
+- 熟悉度阈值只用一本书校准过，需要中文原创、中译本、冷门书再测。
+- 按页伴读（K3）、页边注、主动层与互动形式尚未实现。
+
+## v3 阶段 K-B：按页伴读与页边注、问答接入档案（2026-11-30）
+
+设计见 `docs/ai-reading/proactive-companion-design.md` §4（K3 / K5）。知识模式的书不必生成整章标注：读到哪一页，就解读哪一页。
+
+| # | 决策 | 理由 |
+| --- | --- | --- |
+| KB-1 | 书页左下角「解读本页」入口，只在知识模式的书上显示；点一下才调用，不自动生成 | 设计中的主动触发属于后面的 P 阶段；这一阶段先确认按页解读本身有用 |
+| KB-2 | 输入只有当前可见段落（`getVisibleParagraphs`：与可见区域相交的最内层块元素；固定版式取整页），加上书籍档案里本章的问题、观点、难点、全书主线和前文概念；上限 4000 字，可见文字少于 120 字的页不提供 | 一次短调用；双栏、跨章时以可见文字最多的章节为准 |
+| KB-3 | 页边注在章节标注三类之外新增 `callback`（回指前文概念）：只能指向首次出现章节早于本章的档案概念，卡片可跳回该章 | 设计 §4 K3；「前文定义的概念忘了」是 v2 调研里最常见的卡点 |
+| KB-4 | quote 必须在本页段落中核对，未定位的直接丢弃（不同于章节标注的「标为未定位」） | 页边注要画在书页上，定位不到就无处可画 |
+| KB-5 | 缓存 `pages/<docIndex>.json`，按页文字指纹索引；书页按章汇总已生成页的注释并去重（同一段落在不同分页下会落在不同的页里）；每章最多 60 页 | 换字号、换版式后已有注释仍能画出 |
+| KB-6 | 页边注只在知识模式、且本章没有原文标注时绘制；与伴读标注共用「书页标注」开关；切换伴读来源时立即重绘 | 原文标注更可靠，优先 |
+| KB-7 | 知识模式下，全书问答、「没看懂」、核心观点追问的提示词多一个 `<book_background>` 块（主线、本章要点、前文概念），并明确它不是原文：据此作答的内容要按书外补充标出，不能当出处引用 | 让模型能联系前后文，又不破坏出处核对 |
+| KB-8 | 「没看懂」第 4 层「回到前文」：从档案中找出选中文字依赖的前文概念（选中文字中出现的优先，其次本章关键术语），作为额外检索词，并在提问中点明首次出现的章节 | 检索直接命中概念的定义处；原文模式行为不变 |
+| KB-9 | 说明语言设置拆到 `companionLanguage.ts`；`readingMarksService` 原样再导出 | 书籍档案、按页伴读都要用，避免循环依赖 |
+| KB-10 | 新增可编辑提示词 `pageBrief`；设置 > AI 新增开关「在书页上显示『解读本页』入口」 | |
+
+### 实测（《The Origin of Species》第三章第一屏，deepseek-v4-pro，2026-11-30）
+
+| 项 | 结果 |
+| --- | --- |
+| 本页位置 | 「第三章开头的导入：从上一章的个体变异谈起，指出变异只是必要前提……把问题导向生存斗争，并再次定义自然选择」 |
+| 页边注 | 5 条全部在原文中定位：核心观点 2、术语 1（co-adaptations）、难点 1（Spencer 的 Survival of the Fittest）、回指 1（incipient species → 第二章，卡片可跳转） |
+| 耗时 | 约 50 秒 |
+| 问答背景 | `prepareQa` 的提示词含 `<book_background>`；依赖概念：选中「incipient species …」时得到 incipient species@第二章；无依赖时为空 |
+| 来源切换 | 改为逐章读原文：入口与页边注立即消失；改回后恢复 |
+
+### 新增 / 修改的文件
+
+- 新增 `src/utils/aiReading/pageBrief.ts`（+ 单测 9 例）、`pageBriefService.ts`、`pageMarksRenderer.ts`、`companionLanguage.ts`；`components/aiReading/pageBrief/`
+- 修改 `pageDocs.ts`（`getVisibleParagraphs`）、`bookProfile.ts`（`buildProfileBackground`、`dependentConcepts`，+ 单测 4 例）、`bookQa.ts`（`background`，+ 单测 1 例）、`bookQaService.ts`（知识模式背景、`extraQuery`）、`explainService.ts`（第 4 层依赖概念）、`readingMarksService.ts`（语言设置拆出）、`prompts.ts`
+- 修改 `readingMarksLayer`（页边注渲染与卡片、回指样式）、`readingCompanion`（切换来源时通知书页、清缓存时停止按页任务）、`pages/reader`（挂载入口）、`aiSetting`（开关与提示词）
+- `en.json`、`zh-CN.json` 追加 10 条文案
+
+### 已知限制
+
+- 慢模型下单页约 50 秒，读者通常已经翻页；生成完成后回到该页才能看到结果（入口按页文字匹配）。可考虑预生成下一页，或换用更快的模型。
+- 只在一本英文 EPUB 的流式排版上实测；分页排版、PDF、中文书尚未验证 `getVisibleParagraphs` 的可见区域判断。
+- 主动触发（停留、快翻等）留到 P 阶段。

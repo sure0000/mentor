@@ -2254,17 +2254,32 @@ const applyCorsToRendererRequests = () => {
   );
 };
 
-// 豆瓣图片有防盗链，非豆瓣 Referer 会返回 403/418，书城封面需要补上 Referer
-const applyDoubanImageReferer = () => {
+// 每个 session 的 onBeforeSendHeaders 只能注册一个监听器，按站点分别改写请求头：
+// - 豆瓣图片有防盗链，非豆瓣 Referer 会返回 403/418，书城封面需要补上 Referer
+// - ws-export（维基文库 EPUB 导出）用 Anubis 拦截 UA 含 "Mozilla" 的请求，
+//   Electron 默认 UA 会拿到人机验证页而不是 EPUB；改用应用自己的客户端 UA
+const WS_EXPORT_HOST = "ws-export.wmcloud.org";
+const applyRequestHeaderOverrides = () => {
   session.defaultSession.webRequest.onBeforeSendHeaders(
-    { urls: ["https://*.doubanio.com/*"] },
+    { urls: ["https://*.doubanio.com/*", `https://${WS_EXPORT_HOST}/*`] },
     (details, callback) => {
-      callback({
-        requestHeaders: {
-          ...details.requestHeaders,
-          Referer: "https://book.douban.com/",
-        },
-      });
+      const requestHeaders = { ...details.requestHeaders };
+      let host = "";
+      try {
+        host = new URL(details.url).host;
+      } catch {
+        host = "";
+      }
+      if (host === WS_EXPORT_HOST) {
+        for (const name of Object.keys(requestHeaders)) {
+          if (name.toLowerCase() === "user-agent") delete requestHeaders[name];
+        }
+        requestHeaders["User-Agent"] =
+          `Mentor/${packageJson.version} (ebook reader)`;
+      } else {
+        requestHeaders.Referer = "https://book.douban.com/";
+      }
+      callback({ requestHeaders });
     }
   );
 };
@@ -2275,7 +2290,7 @@ app.on("ready", async () => {
     app.dock.setIcon(path.join(__dirname, "./public/assets/icon.png"));
   }
   applyCorsToRendererRequests();
-  applyDoubanImageReferer();
+  applyRequestHeaderOverrides();
   applyNativeThemeSource(store.get("appSkin"));
   createMainWin();
 });

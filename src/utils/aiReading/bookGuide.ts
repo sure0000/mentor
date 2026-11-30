@@ -81,6 +81,11 @@ export interface BookGuide {
   bookKey: string;
   /** 生成时参与汇总的章节要点指纹，任一章节要点变化后提示可更新 */
   sourceHash: string;
+  /**
+   * 导读来源：text = 逐章读原文后汇总（v1）；knowledge = 凭模型对本书的了解生成（v3 K-A）。
+   * 旧缓存没有此字段，视为 text。
+   */
+  source?: "text" | "knowledge";
   mainline: string;
   chapters: GuideChapterEntry[];
   concepts: GuideConcept[];
@@ -89,6 +94,29 @@ export interface BookGuide {
   durationMs: number;
   createdAt: number;
 }
+
+/**
+ * 某个文档所属的导读条目。原文导读按文档逐条生成，精确匹配；
+ * 知识导读按「章」生成（相邻同名文档合并，PDF 一章多页），条目的 docIndex 是该章第一页，
+ * 所以取 docIndex 不超过它的最后一条。
+ */
+export const entryForDoc = <T extends { docIndex: number }>(
+  entries: T[] | undefined,
+  docIndex: number,
+  byChapter: boolean
+): T | null => {
+  if (!entries || docIndex < 0) return null;
+  const exact = entries.find((e) => e.docIndex === docIndex);
+  if (exact || !byChapter) return exact || null;
+  let best: T | null = null;
+  for (const e of entries) {
+    if (e.docIndex <= docIndex && (!best || e.docIndex > best.docIndex)) best = e;
+  }
+  return best;
+};
+
+export const guideEntryFor = (guide: BookGuide | null | undefined, docIndex: number) =>
+  entryForDoc(guide?.chapters, docIndex, guide?.source === "knowledge");
 
 export const BOOK_GUIDE_SCHEMA = {
   type: "object",

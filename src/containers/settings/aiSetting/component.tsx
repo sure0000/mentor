@@ -13,8 +13,10 @@ import SwitchRow from "../../../components/readerSettings/switchRow";
 import {
   CHAPTER_END_PROMPT_KEY,
   CHAPTER_PREVIEW_KEY,
+  HEADING_HINT_KEY,
 } from "../../../utils/aiReading/guideNav";
 import { RESUME_CARD_KEY } from "../../../utils/aiReading/readingReviewService";
+import { PAGE_BRIEF_KEY } from "../../../utils/aiReading/pageBriefService";
 import { getPrompt } from "../../../utils/aiReading/aiGateway";
 import {
   DEFAULT_PROMPTS,
@@ -49,6 +51,9 @@ const PROMPT_ITEMS: { type: PromptKey; label: string }[] = [
   { type: "chapterPoints", label: "Key points of this chapter" },
   { type: "readingMarks", label: "Terms and core ideas" },
   { type: "bookGuide", label: "Book overview" },
+  { type: "bookIdentity", label: "Book recognition" },
+  { type: "bookProfile", label: "Book profile from model knowledge" },
+  { type: "pageBrief", label: "Explain this page" },
   { type: "readingGoals", label: "Reading goal and guiding questions" },
   { type: "explainLayers", label: "I don't get it (layered explanation)" },
   { type: "chapterReflection", label: "Chapter recap feedback" },
@@ -103,6 +108,12 @@ const AISetting = () => {
   );
   const [isChapterPreview, setIsChapterPreview] = useState(
     ConfigService.getReaderConfig(CHAPTER_PREVIEW_KEY) !== "no"
+  );
+  const [isHeadingHint, setIsHeadingHint] = useState(
+    ConfigService.getReaderConfig(HEADING_HINT_KEY) !== "no"
+  );
+  const [isPageBrief, setIsPageBrief] = useState(
+    ConfigService.getReaderConfig(PAGE_BRIEF_KEY) !== "no"
   );
   const [isResumeCard, setIsResumeCard] = useState(
     ConfigService.getReaderConfig(RESUME_CARD_KEY) !== "no"
@@ -384,6 +395,30 @@ const AISetting = () => {
             CHAPTER_PREVIEW_KEY,
             next ? "yes" : "no"
           );
+          toast.success(t("Change successful"));
+        }}
+      />
+
+      <SwitchRow
+        variant="setting"
+        title={t("Show a chapter companion entry next to chapter headings")}
+        isEnabled={isHeadingHint}
+        onClick={() => {
+          const next = !isHeadingHint;
+          setIsHeadingHint(next);
+          ConfigService.setReaderConfig(HEADING_HINT_KEY, next ? "yes" : "no");
+          toast.success(t("Change successful"));
+        }}
+      />
+
+      <SwitchRow
+        variant="setting"
+        title={t('Show an "Explain this page" button on the page (books the model knows)')}
+        isEnabled={isPageBrief}
+        onClick={() => {
+          const next = !isPageBrief;
+          setIsPageBrief(next);
+          ConfigService.setReaderConfig(PAGE_BRIEF_KEY, next ? "yes" : "no");
           toast.success(t("Change successful"));
         }}
       />

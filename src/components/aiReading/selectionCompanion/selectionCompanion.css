@@ -1,0 +1,32 @@
+.ai-selection-card {
+  border-top-color: var(--brand);
+}
+.ai-selection-quote {
+  border-left-color: var(--brand);
+}
+.ai-selection-tabs {
+  display: flex;
+  gap: 6px;
+  margin: 8px 0 4px;
+}
+.ai-selection-tab {
+  padding: 2px 10px;
+  border-radius: 12px;
+  font-size: 12px;
+  line-height: 18px;
+  background: var(--hover-bg);
+  color: var(--text-weak);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ai-selection-tab:hover {
+  color: var(--text-color);
+}
+.ai-selection-tab-done::after {
+  content: " ✓";
+}
+.ai-selection-tab-active {
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-weight: 600;
+}

@@ -49,3 +49,35 @@
     opacity: 1;
   }
 }
+/* 左边缘拖动条：调整面板宽度 */
+.companion-panel-resizer {
+  position: absolute;
+  top: 0;
+  left: -3px;
+  width: 6px;
+  height: 100%;
+  cursor: col-resize;
+  z-index: 1;
+}
+.companion-panel-resizer::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 2px;
+  width: 2px;
+  height: 100%;
+  background: transparent;
+  transition: background 0.15s;
+}
+.companion-panel-resizer:hover::after,
+.companion-panel-resizer-active::after {
+  background: var(--brand);
+}
+/* 拖动时书页 iframe 不吞掉鼠标事件，光标保持一致 */
+body.companion-resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+body.companion-resizing iframe {
+  pointer-events: none;
+}

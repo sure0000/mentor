@@ -28,7 +28,8 @@ export interface PopupMenuProps {
 declare var window: any;
 
 const MENU_WIDTH = 324;
-const MENU_HEIGHT = 172;
+// 两行选项 + 伴读行 + 颜色条
+const MENU_HEIGHT = 204;
 const highlightUtil: any = new HighlightUtil(ConfigService);
 
 const PopupMenu = (props: PopupMenuProps) => {

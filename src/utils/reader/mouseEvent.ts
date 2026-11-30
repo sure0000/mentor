@@ -148,7 +148,6 @@ const SELECTION_SHORTCUT_OPTIONS: Array<{
   { shortcut: "selectionNote", optionName: "note" },
   { shortcut: "selectionHighlight", optionName: "highlight" },
   { shortcut: "selectionSpeak", optionName: "speaker" },
-  { shortcut: "selectionSearch", optionName: "search-book" },
 ];
 
 export const READING_PANEL_TOGGLE_EVENT = "koodo-reading-panel-toggle";
@@ -352,6 +351,11 @@ const handleShortcut = (event: any, book: Book, rendition?: any) => {
   if (rendition && matchShortcut(event, shortcuts.nextChapter)) {
     event.preventDefault();
     rendition.nextChapter();
+  }
+  // 划线菜单里不再有「全书搜索」，快捷键直接搜索选中文字
+  if (matchShortcut(event, shortcuts.selectionSearch) && getSelection(book)) {
+    event.preventDefault();
+    searchInTheBook("", book, true);
   }
   for (const { shortcut, optionName } of SELECTION_SHORTCUT_OPTIONS) {
     if (matchShortcut(event, shortcuts[shortcut])) {

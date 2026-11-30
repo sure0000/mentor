@@ -531,7 +531,7 @@ const PopupAssist = (props: PopupAssistProps) => {
             data-tooltip-content={t("Export chat history")}
             onClick={handleExportChatHistory}
           >
-            <span className="icon-share"></span>
+            <span className="icon-export"></span>
           </span>
           <span
             className="ai-chat-tool"

@@ -5,14 +5,9 @@ import { isElectron } from "react-device-detect";
 import { ConfigService } from "../../../assets/lib/kookit-extra-browser.min";
 import { useAppStore } from "../../../store/useAppStore";
 import { loadCachedIndex } from "../../../utils/aiReading/bookIndex";
-import { loadBookGuide } from "../../../utils/aiReading/bookGuideService";
-import { loadChapterPoints } from "../../../utils/aiReading/chapterPointsService";
 import { MIN_ANALYZE_CHARS } from "../../../utils/aiReading/bookGuide";
-import {
-  ChapterPreview as Preview,
-  buildChapterPreview,
-} from "../../../utils/aiReading/readingGoals";
-import { loadReadingGoals } from "../../../utils/aiReading/readingGoalsService";
+import type { ChapterPreview as Preview } from "../../../utils/aiReading/readingGoals";
+import { loadChapterPreview } from "../../../utils/aiReading/bookProfileService";
 import {
   getCurrentDocIndex,
   jumpToChapter,
@@ -23,8 +18,6 @@ import {
   requestOpenChapterPoints,
 } from "../../../utils/aiReading/guideNav";
 import type { BookIndex } from "../../../utils/aiReading/indexText";
-import { loadPeerSummary } from "../../../utils/aiReading/peerSummaryService";
-import { difficultiesForChapter } from "../../../utils/aiReading/peerSummary";
 import "../peerSummaryCard/peerSummaryCard.css";
 import "./chapterPreview.css";
 
@@ -62,16 +55,7 @@ const ChapterPreview = () => {
         setPreview(null);
         return;
       }
-      setPreview(
-        buildChapterPreview({
-          docIndex: now,
-          chapterText: chapter.text,
-          guide: loadBookGuide(index.bookKey),
-          points: loadChapterPoints(index.bookKey, chapter),
-          goals: loadReadingGoals(index.bookKey),
-          peerDifficulties: difficultiesForChapter(loadPeerSummary(index.bookKey), now).map((p) => p.point),
-        })
-      );
+      setPreview(loadChapterPreview(index, chapter));
     };
     return onReaderPositionChange(rendition, onChange);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -175,6 +159,19 @@ const ChapterPreview = () => {
           </div>
           <ul className="ai-preview-questions">
             {preview.peerDifficulties.map((d) => (
+              <li key={d}>{d}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {preview.hardSpots.length > 0 && (
+        <div className="ai-preview-section">
+          <div className="ai-preview-label">
+            {t("Where readers often get stuck")} <span className="ai-knowledge-badge">{t("From model knowledge")}</span>
+          </div>
+          <ul className="ai-preview-questions">
+            {preview.hardSpots.map((d) => (
               <li key={d}>{d}</li>
             ))}
           </ul>

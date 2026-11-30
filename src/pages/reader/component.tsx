@@ -1,6 +1,8 @@
 import { useLatest } from "../../utils/hooks/useLatest";
 import { useTranslation } from "react-i18next";
 import React, { useEffect, useRef, useState } from "react";
+import { isNightReaderBg } from "../../constants/themeList";
+import { getReaderBackgroundColor } from "../../utils/reader/readerTheme";
 import SettingPanel from "../../containers/panels/settingPanel";
 import NavigationPanel from "../../containers/panels/navigationPanel";
 import { Toaster } from "react-hot-toast";
@@ -21,13 +23,15 @@ import SettingDialog from "../../components/dialogs/settingDialog";
 import SpeechDialog from "../../components/dialogs/speechDialog";
 import KeepMounted from "../../components/keepMounted";
 import AnnotationDialog from "../../components/dialogs/annotationDialog";
-import PopupOptionDialog from "../../components/dialogs/popupOptionDialog";
 import ReaderTopToolbar from "../../components/readerTopToolbar";
 import ChapterEndPrompt from "../../components/aiReading/chapterEndPrompt";
 import ChapterPreview from "../../components/aiReading/chapterPreview";
 import ExplainPanel from "../../components/aiReading/explainPanel";
 import ResumeCard from "../../components/aiReading/resumeCard";
 import ReadingMarksLayer from "../../components/aiReading/readingMarksLayer";
+import SelectionCompanion from "../../components/aiReading/selectionCompanion";
+import HeadingHint from "../../components/aiReading/headingHint";
+import PageBriefButton from "../../components/aiReading/pageBrief";
 import CompanionPanel from "../../components/aiReading/companionPanel";
 import PdfTranslationPanel from "../../components/pdfTranslationPanel";
 import { READING_PANEL_TOGGLE_EVENT } from "../../utils/reader/mouseEvent";
@@ -95,9 +99,6 @@ const Reader = () => {
   const isSpeechOpen = useAppStore((s) => s.reader.isSpeechOpen);
   const isAnnotationOpen = useAppStore((s) => s.reader.isAnnotationOpen);
   const isCompanionOpen = useAppStore((s) => s.reader.isCompanionOpen);
-  const isOpenPopupOptionDialog = useAppStore(
-    (s) => s.backupPage.isOpenPopupOptionDialog
-  );
   const isSettingLocked = useAppStore((s) => s.reader.isSettingLocked);
   const isDockedRight = useAppStore((s) => s.reader.isDockedRight);
   const isSettingOpen = useAppStore((s) => s.manager.isSettingOpen);
@@ -118,6 +119,20 @@ const Reader = () => {
   const handleAnnotationDialog = useAppStore((s) => s.handleAnnotationDialog);
   const handleBackgroundColor = useAppStore((s) => s.handleBackgroundColor);
   const handleCurrentChapter = useAppStore((s) => s.handleCurrentChapter);
+  // 阅读器界面（菜单、悬浮提示、面板）跟随书页主题而不是界面皮肤：
+  // 否则深色皮肤下选白色书页，菜单与悬浮仍是黑色
+  useEffect(() => {
+    const root = document.documentElement;
+    const previous = root.dataset.theme;
+    // 「恢复默认」会把背景清空，此时按界面皮肤取默认色
+    root.dataset.theme = isNightReaderBg(readerBackgroundColor || getReaderBackgroundColor())
+      ? "dark"
+      : "light";
+    return () => {
+      if (previous) root.dataset.theme = previous;
+    };
+  }, [readerBackgroundColor]);
+
   const { t } = useTranslation();
   const currentProps = {
     t,
@@ -130,7 +145,6 @@ const Reader = () => {
     isAssistReadOpen,
     isSpeechOpen,
     isAnnotationOpen,
-    isOpenPopupOptionDialog,
     isSettingLocked,
     isDockedRight,
     isSettingOpen,
@@ -822,7 +836,7 @@ const Reader = () => {
           handleEnterReader("left");
         }}
       >
-        <span className="icon-grid panel-icon"></span>
+        <span className="icon-panel-left-open panel-icon"></span>
       </div>
       <div
         className="right-panel"
@@ -840,7 +854,7 @@ const Reader = () => {
           handleEnterReader("right");
         }}
       >
-        <span className="icon-grid panel-icon"></span>
+        <span className="icon-panel-right-open panel-icon"></span>
       </div>
 
       <div
@@ -905,16 +919,13 @@ const Reader = () => {
       <ChapterEndPrompt />
       <ChapterPreview />
       <ExplainPanel />
+      <SelectionCompanion />
       <ResumeCard />
       <ReadingMarksLayer />
+      <HeadingHint />
+      <PageBriefButton />
       {isElectron && <CompanionPanel />}
       {currentBook && isReadingRawPDF(currentBook) && <PdfTranslationPanel />}
-      {isOpenPopupOptionDialog && (
-        <>
-          <PopupOptionDialog />
-          <div className="drag-background"></div>
-        </>
-      )}
     </div>
   );
 };

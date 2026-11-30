@@ -170,8 +170,6 @@ const initialBackupPage = {
   isBackup: false,
   isOpenTokenDialog: false,
   isOpenImportDialog: false,
-  isOpenPopupOptionDialog: false,
-  popupOptionUpdateIndex: 0,
   dataSourceList: [] as string[],
   defaultSyncOption: "",
 };
@@ -273,8 +271,6 @@ export type AppActionName =
   | "handlePercentage"
   | "handlePluginSettingTab"
   | "handlePlugins"
-  | "handlePopupOptionDialog"
-  | "handlePopupOptionUpdate"
   | "handleQuoteText"
   | "handleReaderMode"
   | "handleReadingBook"
@@ -910,10 +906,6 @@ export const useAppStore = create<AppState>()((set, get) => {
     // backupPage
     handleImportDialog: (mode: boolean) =>
       setBackupPage({ isOpenImportDialog: mode }),
-    handlePopupOptionDialog: (isOpen: boolean) =>
-      setBackupPage({ isOpenPopupOptionDialog: isOpen }),
-    handlePopupOptionUpdate: (popupOptionUpdateIndex: number) =>
-      setBackupPage({ popupOptionUpdateIndex }),
     handleTokenDialog: (mode: boolean) =>
       setBackupPage({ isOpenTokenDialog: mode }),
     handleDataSourceList: (dataSource: any) =>

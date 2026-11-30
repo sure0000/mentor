@@ -273,7 +273,7 @@ const ReaderTopToolbar = (props: ReaderTopToolbarProps) => {
       ? [
           {
             key: "assist",
-            icon: "icon-light-bulb",
+            icon: "icon-reading-mode",
             label: "Reading modes",
             onClick: openDialog(
               handleAssistReadDialog,
@@ -286,7 +286,7 @@ const ReaderTopToolbar = (props: ReaderTopToolbarProps) => {
       ? [
           {
             key: "scale",
-            icon: "icon-zoom-in",
+            icon: "icon-page-width",
             label: "Page width",
             onClick: openDialog(
               handleScalePageDialog,
@@ -309,7 +309,7 @@ const ReaderTopToolbar = (props: ReaderTopToolbarProps) => {
       : []),
     {
       key: "fullscreen",
-      icon: "icon-fullscreen-line",
+      icon: isFullscreen ? "icon-fullscreen-exit" : "icon-fullscreen-line",
       label: isFullscreen ? "Exit full screen" : "Full screen",
       onClick: () => handleScreen(),
     },
@@ -487,7 +487,7 @@ const ReaderTopToolbar = (props: ReaderTopToolbarProps) => {
           onClick={() => props.handleEnterReader("left")}
         >
           <span
-            className="icon-list reader-setting-icon"
+            className="icon-toc reader-setting-icon"
             style={{ fontSize: 18 }}
           ></span>
         </div>
@@ -515,7 +515,7 @@ const ReaderTopToolbar = (props: ReaderTopToolbarProps) => {
           onClick={() => props.handleEnterReader("right")}
         >
           <span
-            className="icon-font reader-setting-icon"
+            className="icon-text-setting reader-setting-icon"
             style={{ fontSize: 18 }}
           ></span>
         </div>
@@ -564,7 +564,7 @@ const ReaderTopToolbar = (props: ReaderTopToolbarProps) => {
           }}
         >
           <span
-            className={`icon-star-line reader-setting-icon`}
+            className={`icon-ai-chat reader-setting-icon`}
             style={{ fontSize: 19 }}
           ></span>
         </div>
@@ -581,7 +581,7 @@ const ReaderTopToolbar = (props: ReaderTopToolbarProps) => {
             }}
           >
             <span
-              className={`icon-highlight-line reader-setting-icon`}
+              className={`icon-companion reader-setting-icon`}
               style={{ fontSize: 19 }}
             ></span>
           </div>

@@ -4,7 +4,7 @@ import toast from "react-hot-toast";
 import { isElectron } from "react-device-detect";
 import { useAppStore } from "../../../store/useAppStore";
 import { isPaginatedBook } from "../../../utils/common";
-import { getIframeDoc } from "../../../utils/reader/docUtil";
+import { getRenderedDocs, toMainRect } from "../../../utils/aiReading/pageDocs";
 import { loadCachedIndex } from "../../../utils/aiReading/bookIndex";
 import {
   getCurrentDocIndex,
@@ -46,6 +46,22 @@ import {
   renderPeerQuotes,
 } from "../../../utils/aiReading/peerQuotesRenderer";
 import type { LocatedQuote } from "../../../utils/aiReading/peerQuotes";
+import {
+  PageMark,
+  chapterPageMarks,
+} from "../../../utils/aiReading/pageBrief";
+import {
+  loadChapterPageBriefs,
+  subscribePageBriefs,
+} from "../../../utils/aiReading/pageBriefService";
+import {
+  clearPageMarks,
+  hitPageMark,
+  renderPageMarks,
+} from "../../../utils/aiReading/pageMarksRenderer";
+import { jumpToChapter } from "../../../utils/aiReading/readerAdapter";
+import { getCompanionSource } from "../../../utils/aiReading/bookProfileService";
+import "../chapterPreview/chapterPreview.css";
 import "./readingMarksLayer.css";
 
 /** 书页上点开的注脚卡片 */
@@ -60,6 +76,9 @@ type OpenNote = {
 
 /** 书页上点开的读者摘录卡片 */
 type OpenPeer = { item: LocatedQuote; rect: { left: number; top: number; bottom: number } };
+
+/** 书页上点开的页边注卡片（v3 K-B 按页伴读） */
+type OpenPageMark = { docIndex: number; item: PageMark; rect: { left: number; top: number; bottom: number } };
 
 const isPeerQuotesOn = () => ConfigService.getReaderConfig(PEER_QUOTES_RENDER_KEY) !== "no";
 
@@ -77,14 +96,16 @@ const ReadingMarksLayer = () => {
   const handleCompanionPanel = useAppStore((s) => s.handleCompanionPanel);
   const [note, setNote] = useState<OpenNote | null>(null);
   const [peer, setPeer] = useState<OpenPeer | null>(null);
+  const [pageMark, setPageMark] = useState<OpenPageMark | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
 
   // 卡片打开时：Esc 或点击主窗口其他位置关闭
   useEffect(() => {
-    if (!note && !peer) return;
+    if (!note && !peer && !pageMark) return;
     const close = () => {
       setNote(null);
       setPeer(null);
+      setPageMark(null);
     };
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
     const onDown = (e: MouseEvent) => {
@@ -96,71 +117,63 @@ const ReadingMarksLayer = () => {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("mousedown", onDown);
     };
-  }, [note, peer]);
+  }, [note, peer, pageMark]);
 
   useEffect(() => {
     const rendition = htmlBook?.rendition;
     if (!isElectron || !rendition || !currentBook?.key) return;
     const boundDocs = new WeakSet<Document>();
 
-    /** 文档 → 它显示的章节（分页格式的子 iframe id 末尾为 chapterDocIndex） */
-    const docsWithIndex = (): { doc: Document; docIndex: number }[] => {
-      const docs = getIframeDoc(currentBook).filter((d): d is Document => !!d);
-      if (isPaginatedBook(currentBook)) {
-        return docs
-          .map((doc) => {
-            const id = doc.defaultView?.frameElement?.getAttribute("id") || "";
-            const n = parseInt(id.split("-").reverse()[0]);
-            return { doc, docIndex: Number.isFinite(n) ? n : -1 };
-          })
-          .filter((d) => d.docIndex >= 0);
-      }
-      return docs.slice(0, 1).map((doc) => ({ doc, docIndex: getCurrentDocIndex(rendition) }));
-    };
+    const docsWithIndex = () => getRenderedDocs(currentBook, rendition);
 
-    /** iframe 内的划线 → 主窗口坐标：章节 iframe 可能嵌在引擎的外层 iframe 里，逐层累加偏移 */
-    const toMainRect = (doc: Document, range: Range | undefined, event: MouseEvent) => {
+    /** iframe 内的划线 → 主窗口坐标 */
+    const rangeRect = (doc: Document, range: Range | undefined, event: MouseEvent) => {
       const box = range?.getClientRects()[0] || range?.getBoundingClientRect();
-      let offX = 0;
-      let offY = 0;
-      for (let w: Window | null = doc.defaultView; w && w !== window; w = w.parent === w ? null : w.parent) {
-        const frame = w.frameElement?.getBoundingClientRect();
-        if (!frame) break;
-        offX += frame.left;
-        offY += frame.top;
-      }
-      return box
-        ? { left: box.left + offX, top: box.top + offY, bottom: box.bottom + offY }
-        : { left: event.clientX, top: event.clientY, bottom: event.clientY };
+      if (box) return toMainRect(doc, box);
+      return { left: event.clientX, top: event.clientY, bottom: event.clientY };
     };
 
     const onClick = (event: MouseEvent) => {
       const doc = (event.target as Node | null)?.ownerDocument;
       if (!doc || doc.getSelection()?.toString().trim()) return;
-      // 伴读标注优先；没有命中再看读者摘录
+      // 伴读标注优先，其次页边注，再看读者摘录
       const hit = hitAnnotation(doc, event.clientX, event.clientY);
-      const peerHit = hit ? null : hitPeerQuote(doc, event.clientX, event.clientY);
-      if (!hit && !peerHit) {
+      const pageHit = hit ? null : hitPageMark(doc, event.clientX, event.clientY);
+      const peerHit = hit || pageHit ? null : hitPeerQuote(doc, event.clientX, event.clientY);
+      if (!hit && !pageHit && !peerHit) {
         setNote(null);
         setPeer(null);
+        setPageMark(null);
         return;
       }
       // 阻止点击翻页（mouseEvent.ts 会跳过 defaultPrevented 的点击）：
       // 双栏排版下大部分正文落在左右 30% 的翻页区内，不拦截时一点标注就翻页
       event.preventDefault();
+      if (pageHit) {
+        setNote(null);
+        setPeer(null);
+        setPageMark({
+          docIndex: pageHit.docIndex,
+          item: pageHit.mark.item,
+          rect: rangeRect(doc, pageHit.mark.ranges[0], event),
+        });
+        return;
+      }
       if (peerHit) {
         setNote(null);
-        setPeer({ item: peerHit.quote.item, rect: toMainRect(doc, peerHit.quote.ranges[0], event) });
+        setPageMark(null);
+        setPeer({ item: peerHit.quote.item, rect: rangeRect(doc, peerHit.quote.ranges[0], event) });
         return;
       }
       const { docIndex, annotation } = hit!;
       setPeer(null);
+      setPageMark(null);
       setNote({
         docIndex,
         key: annotation.key,
         num: annotation.index + 1,
         item: annotation.item,
-        rect: toMainRect(doc, annotation.ranges[0], event),
+        rect: rangeRect(doc, annotation.ranges[0], event),
       });
     };
 
@@ -168,6 +181,7 @@ const ReadingMarksLayer = () => {
       if (e.key !== "Escape") return;
       setNote(null);
       setPeer(null);
+      setPageMark(null);
     };
 
     // 翻页时不重复读盘：索引与各章标注缓存在闭包里，标注变化时失效
@@ -175,6 +189,20 @@ const ReadingMarksLayer = () => {
     const marksCache = new Map<number, ChapterMarks | null>();
     // 读者摘录（E2）：undefined = 尚未读取
     let peerQuotes: PeerQuotesResult | null | undefined;
+    // 本书伴读来源（切换来源时会发 marksChanged，随之失效）
+    let isKnowledge: boolean | undefined;
+    // 按页伴读的页边注（按文档缓存；生成新的一页时失效）
+    const pageMarksCache = new Map<number, { marks: PageMark[]; stamp: string }>();
+    const getPageMarks = (docIndex: number) => {
+      if (!pageMarksCache.has(docIndex)) {
+        const briefs = loadChapterPageBriefs(currentBook.key, docIndex);
+        pageMarksCache.set(docIndex, {
+          marks: chapterPageMarks(briefs),
+          stamp: String(briefs?.pages.length || 0) + ":" + String(briefs?.pages[briefs.pages.length - 1]?.createdAt || 0),
+        });
+      }
+      return pageMarksCache.get(docIndex)!;
+    };
     const getMarks = (chapter: IndexChapter) => {
       if (!marksCache.has(chapter.docIndex)) {
         marksCache.set(chapter.docIndex, loadChapterMarks(currentBook.key, chapter));
@@ -186,6 +214,7 @@ const ReadingMarksLayer = () => {
       const scope = getMarksRenderScope();
       const peerOn = isPeerQuotesOn();
       if ((scope !== "off" || peerOn) && !index) index = loadCachedIndex(currentBook);
+      if (isKnowledge === undefined) isKnowledge = !!index && getCompanionSource(index) === "knowledge";
       if (peerOn && index && peerQuotes === undefined) peerQuotes = loadPeerQuotes(index);
       // 「仅本章」：面板里打开的章节；没打开时为正在读的章节
       const focused = getFocusedDocIndex();
@@ -205,6 +234,17 @@ const ReadingMarksLayer = () => {
         const chapter = scope === "off" ? undefined : index?.chapters.find((c) => c.docIndex === docIndex);
         const marks =
           chapter && (scope === "book" || target === docIndex) ? getMarks(chapter) : null;
+        // 页边注：知识模式、且本章没有原文标注时才画（原文标注优先），与伴读标注共用开关
+        const pageMarks = scope !== "off" && !marks && isKnowledge ? getPageMarks(docIndex) : null;
+        if (pageMarks && pageMarks.marks.length) {
+          try {
+            renderPageMarks(doc, docIndex, pageMarks.marks, pageMarks.stamp);
+          } catch (e) {
+            console.warn("AI page marks render failed", e);
+          }
+        } else {
+          clearPageMarks(doc);
+        }
         if (!chapter || !marks) {
           clearMarks(doc);
         } else {
@@ -217,7 +257,7 @@ const ReadingMarksLayer = () => {
             console.warn("AI reading marks render failed", e);
           }
         }
-        if (!chapterQuotes.length && !marks) continue;
+        if (!chapterQuotes.length && !marks && !pageMarks?.marks.length) continue;
         if (!boundDocs.has(doc)) {
           boundDocs.add(doc);
           // 捕获阶段：先于引擎在 document 上冒泡阶段注册的翻页监听执行
@@ -238,6 +278,7 @@ const ReadingMarksLayer = () => {
     const closeNote = () => {
       setNote(null);
       setPeer(null);
+      setPageMark(null);
     };
     rendition.on("page-changed", closeNote);
     const offTasks = subscribeChapterTasks((task) => {
@@ -251,6 +292,15 @@ const ReadingMarksLayer = () => {
     const offMarks = subscribeMarksChanged((key) => {
       if (key && key !== currentBook.key) return;
       marksCache.clear();
+      pageMarksCache.clear();
+      isKnowledge = undefined;
+      // 清除缓存后索引会重建
+      if (key) index = null;
+      schedule();
+    });
+    const offPageBriefs = subscribePageBriefs((key, docIndex) => {
+      if (key !== currentBook.key) return;
+      pageMarksCache.delete(docIndex);
       schedule();
     });
     const offPeer = subscribePeerQuotesChanged((key) => {
@@ -263,10 +313,12 @@ const ReadingMarksLayer = () => {
       offPos();
       rendition.off?.("page-changed", closeNote);
       offMarks();
+      offPageBriefs();
       offPeer();
       offTasks();
       for (const { doc } of docsWithIndex()) {
         clearMarks(doc);
+        clearPageMarks(doc);
         clearPeerQuotes(doc);
         doc.removeEventListener("click", onClick, true);
         doc.removeEventListener("keydown", onKeyInBook);
@@ -274,6 +326,81 @@ const ReadingMarksLayer = () => {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [htmlBook, currentBook?.key]);
+  if (pageMark) {
+    const vh = window.innerHeight;
+    const { item } = pageMark;
+    const below = Math.min(Math.max(pageMark.rect.bottom, 12), vh - 12) + CARD_GAP;
+    const placeAbove = below + 200 > vh && pageMark.rect.top > 220;
+    const left = Math.max(12, Math.min(pageMark.rect.left, window.innerWidth - CARD_WIDTH - 12));
+    const style: React.CSSProperties = placeAbove
+      ? { left, bottom: vh - pageMark.rect.top + CARD_GAP, width: CARD_WIDTH }
+      : { left, top: Math.min(below, vh - 160), width: CARD_WIDTH };
+    const kindKey = item.kind === "callback" ? "Earlier concept" : KIND_LABEL_KEYS[item.kind];
+    const index = loadCachedIndex(currentBook);
+    const target =
+      item.kind === "callback" && item.callbackDocIndex !== undefined && item.callbackDocIndex >= 0
+        ? index?.chapters.find((c) => c.docIndex === item.callbackDocIndex) || null
+        : null;
+    return (
+      <div
+        ref={cardRef}
+        className={"ai-note-card ai-note-card-" + item.kind}
+        style={style}
+        role="dialog"
+        aria-label={t(kindKey)}
+      >
+        <div className="ai-note-card-head">
+          <span className={"ai-note-card-badge ai-note-card-badge-" + item.kind}>{t(kindKey)}</span>
+          <span className="ai-knowledge-badge">{t("From model knowledge")}</span>
+          <span className="ai-note-card-spacer"></span>
+          <span
+            className="icon-close ai-note-card-close"
+            title={t("Close") + " (Esc)"}
+            aria-label={t("Close")}
+            onClick={() => setPageMark(null)}
+          ></span>
+        </div>
+        {(item.kind === "term" || item.kind === "callback") && <div className="ai-note-card-word">{item.quote}</div>}
+        <div className="ai-note-card-body">{item.footnote}</div>
+        <div className="ai-note-card-foot">
+          {target && (
+            <span
+              className="ai-note-card-action"
+              onClick={() => {
+                if (htmlBook?.rendition) jumpToChapter(htmlBook.rendition, target).catch(() => toast.error(t("Jump failed")));
+                setPageMark(null);
+              }}
+            >
+              ↩ {target.title}
+            </span>
+          )}
+          {item.kind === "hard" && (
+            <span
+              className="ai-note-card-action"
+              onClick={() => {
+                requestExplain({ text: item.quote, docIndex: pageMark.docIndex });
+                setPageMark(null);
+              }}
+            >
+              {t("I don't get it")}
+            </span>
+          )}
+          <span className="ai-note-card-spacer"></span>
+          <span
+            className="ai-note-card-link"
+            title={t("AI_COMPANION_HIDE_HINT")}
+            onClick={() => {
+              setMarksRenderScope("off");
+              setPageMark(null);
+            }}
+          >
+            {t("Hide marks")}
+          </span>
+        </div>
+      </div>
+    );
+  }
+
   if (peer) {
     const vh = window.innerHeight;
     const width = 280;

@@ -137,6 +137,14 @@ describe("buildQaPrompt", () => {
     expect(prompt).toContain("第二个问题");
     expect(prompt).not.toContain("很长的回答很长的回答很长的回答");
   });
+
+  it("adds the model-knowledge background as a separate, non-citable block", () => {
+    const base = { bookTitle: "书", question: "q", selection: "", currentChapter: null, passages: [], history: [], spoilerSafe: false };
+    expect(buildQaPrompt(base)).not.toContain("<book_background>");
+    const prompt = buildQaPrompt({ ...base, background: "全书主线：M" });
+    expect(prompt).toContain("<book_background>\n全书主线：M\n</book_background>");
+    expect(prompt).toContain("不能作为出处引用");
+  });
 });
 
 import { stripRefMarkers } from "./bookQa";

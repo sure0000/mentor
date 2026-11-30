@@ -61,3 +61,27 @@ export const takePendingRecap = (docIndex: number) => {
   pendingRecap = null;
   return true;
 };
+
+// 书页上划选文字后的伴读功能（辅助阅读 / 知识关联 / 拓展阅读），SelectionCompanion 消费。
+// 与「没看懂」共用书页右侧的浮动位置：打开一个时关掉另一个
+export type SelectionCompanionRequest = {
+  text: string;
+  docIndex: number;
+  action: "assist" | "relate" | "further";
+};
+type SelectionListener = (req: SelectionCompanionRequest) => void;
+const selectionListeners = new Set<SelectionListener>();
+
+export const requestSelectionCompanion = (req: SelectionCompanionRequest) => {
+  selectionListeners.forEach((l) => l(req));
+};
+
+export const subscribeSelectionCompanion = (listener: SelectionListener) => {
+  selectionListeners.add(listener);
+  return () => {
+    selectionListeners.delete(listener);
+  };
+};
+
+/** 设置项：在书页的章节标题旁显示「本章伴读」入口（默认开启，值为 "no" 时关闭） */
+export const HEADING_HINT_KEY = "isAiHeadingHint";

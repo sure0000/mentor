@@ -222,7 +222,10 @@ const PeerSummaryCard = ({ index, onJump, defaultOpen = false }: PeerSummaryCard
 
   const renderQuotes = (src: PeerSource) => (
     <div className="ai-peer-group ai-peer-quotes">
-      <div className="ai-preview-label">{t("Reader quotes")}</div>
+      <div className="ai-peer-group-head">
+        <span className="ai-peer-group-dot"></span>
+        <span className="ai-peer-group-title">{t("Reader quotes")}</span>
+      </div>
       {!quotes ? (
         <div className="ai-goals-actions">
           <span className="ai-guide-hint">{t("AI_PEER_QUOTES_INTRO")}</span>
@@ -254,13 +257,13 @@ const PeerSummaryCard = ({ index, onJump, defaultOpen = false }: PeerSummaryCard
               onClick={() => jumpToPeerQuote(q.docIndex, q.text)}
               title={t("Jump to this passage")}
             >
+              <span className="ai-peer-quote-text">
+                {q.text.length > 80 ? q.text.slice(0, 80) + "…" : q.text}
+              </span>
               <span className="ai-peer-quote-meta">
                 {titleOf(q.docIndex)}
                 {q.readers > 1 ? ` · ${q.readers} ${t("readers")}` : ""}
                 {q.likes > 0 ? ` · ${q.likes} ${t("likes")}` : ""}
-              </span>
-              <span className="ai-peer-quote-text">
-                {q.text.length > 80 ? q.text.slice(0, 80) + "…" : q.text}
               </span>
             </div>
           ))}
@@ -372,24 +375,35 @@ const PeerSummaryCard = ({ index, onJump, defaultOpen = false }: PeerSummaryCard
     return (
       <>
         {summary.overall && (
-          <div className="ai-peer-overall">{summary.overall}</div>
+          <div className="ai-peer-overall">
+            <div className="ai-peer-overall-label">{t("Overall impression")}</div>
+            <div>{summary.overall}</div>
+          </div>
         )}
         {PEER_CATEGORIES.map(
           (k) =>
             summary[k].length > 0 && (
               <div key={k} className={"ai-peer-group ai-peer-" + k}>
-                <div className="ai-preview-label">
-                  {t(CATEGORY_LABEL_KEYS[k])}
+                <div className="ai-peer-group-head">
+                  <span className="ai-peer-group-dot"></span>
+                  <span className="ai-peer-group-title">{t(CATEGORY_LABEL_KEYS[k])}</span>
+                  <span className="ai-peer-group-count">{summary[k].length}</span>
                 </div>
                 {summary[k].map((p, i) => (
                   <div key={i} className="ai-peer-point">
-                    <div>{p.point}</div>
+                    <div className="ai-peer-point-text">{p.point}</div>
+                    {p.examples.map((e, j) => (
+                      <div key={j} className="ai-peer-example">
+                        {e}
+                      </div>
+                    ))}
                     {p.docIndexes.length > 0 && (
-                      <div className="ai-goals-chapters">
+                      <div className="ai-peer-chips">
                         {p.docIndexes.map((d) => (
                           <span
                             key={d}
-                            className="ai-guide-link"
+                            className="ai-peer-chip"
+                            title={t("Jump to this chapter")}
                             onClick={() => onJump(d)}
                           >
                             {titleOf(d)}
@@ -397,22 +411,18 @@ const PeerSummaryCard = ({ index, onJump, defaultOpen = false }: PeerSummaryCard
                         ))}
                       </div>
                     )}
-                    {p.examples.map((e, j) => (
-                      <div key={j} className="ai-peer-example">
-                        “{e}”
-                      </div>
-                    ))}
                   </div>
                 ))}
               </div>
             )
         )}
-        <div className="ai-goals-actions">
+        <div className="ai-peer-meta">
           <span className="ai-guide-hint">
             {t("Based on")} {summary.reviewCount} {t("reviews")} ·{" "}
             {summary.commentCount} {t("short comments")} ·{" "}
             {summary.source.title}
           </span>
+          <span className="ai-peer-spacer"></span>
           <span
             className="ai-guide-link"
             onClick={() => handleGenerate(summary.source)}
@@ -429,13 +439,14 @@ const PeerSummaryCard = ({ index, onJump, defaultOpen = false }: PeerSummaryCard
   };
 
   return (
-    <div className="ai-points-section ai-peer-card">
+    <div className={"ai-points-section ai-peer-card" + (defaultOpen ? " ai-peer-card-page" : "")}>
       <div
         className="ai-points-label ai-peer-head"
-        onClick={() => setIsOpen(!isOpen)}
+        onClick={defaultOpen ? undefined : () => setIsOpen(!isOpen)}
       >
-        <span>
-          {isOpen ? "▾" : "▸"} {t("What other readers think")}
+        <span className="ai-peer-head-title">
+          {defaultOpen ? "" : isOpen ? "▾ " : "▸ "}
+          {t("What other readers think")}
         </span>
         <span className="ai-peer-badge">{t("Reader opinions")}</span>
       </div>

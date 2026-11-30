@@ -342,7 +342,7 @@ const AnnotationDialog = () => {
           title={t("Brush")}
         >
           <span
-            className="icon-edit-line annotation-dialog-tab-icon"
+            className="icon-brush annotation-dialog-tab-icon"
             style={{ fontSize: 18 }}
           ></span>
         </li>

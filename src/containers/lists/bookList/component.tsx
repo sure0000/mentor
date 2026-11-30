@@ -751,7 +751,7 @@ const BookList = () => {
                     <span className="book-cover-badge">{wantedCount}</span>
                   </div>
                   <p className="book-item-title shelf-category-title">
-                    <span className="icon-heart book-heart-action" aria-hidden="true" />{" "}
+                    <span className="icon-want-read book-heart-action" aria-hidden="true" />{" "}
                     {t("Want to read")}
                   </p>
                   <div className="reading-progress-icon">{t("{{count}} books", { count: wantedCount })}</div>

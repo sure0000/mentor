@@ -1,6 +1,6 @@
 // AI 伴读 v2 阶段 A：阅读目标、引导问题、章节预读卡、概念演变的纯逻辑。无 DOM / 无 IPC，便于单测。
 // 设计见 docs/ai-reading/deep-reading-design.md §3.1（F1 / F2 / F6）。
-import type { BookGuide } from "./bookGuide";
+import { BookGuide, guideEntryFor } from "./bookGuide";
 import type { ChapterPoints } from "./chapterPoints";
 import type { ChapterMarks } from "./readingMarks";
 import { normalizeForMatch } from "./chapterPoints";
@@ -214,9 +214,11 @@ export const effectiveAdvice = (
   guide: BookGuide | null,
   goals: ReadingGoals | null
 ): { advice: "" | "core" | "skim"; reason: string; fromGoal: boolean } => {
-  const g = goals?.chapterAdvice.find((c) => c.docIndex === docIndex);
+  // 知识导读按章生成：先把文档（如 PDF 的某一页）映射到它所属的导读条目
+  const c = guideEntryFor(guide, docIndex);
+  const key = c?.docIndex ?? docIndex;
+  const g = goals?.chapterAdvice.find((x) => x.docIndex === key);
   if (g) return { advice: g.advice, reason: g.reason, fromGoal: true };
-  const c = guide?.chapters.find((x) => x.docIndex === docIndex);
   return { advice: c?.advice || "", reason: c?.reason || "", fromGoal: false };
 };
 
@@ -230,7 +232,7 @@ export interface PrerequisiteConcept {
 
 export interface ChapterPreview {
   docIndex: number;
-  /** 本章要回答的问题；来自本章要点，没有则用导读的一句话 */
+  /** 本章要回答的问题；来自本章要点，其次书籍档案，没有则用导读的一句话 */
   question: string;
   advice: "" | "core" | "skim";
   adviceReason: string;
@@ -240,9 +242,12 @@ export interface ChapterPreview {
   questions: GuidingQuestion[];
   /** E3：豆瓣读者反映本章难懂的地方（提前提醒，不含剧透性质的争议与误读） */
   peerDifficulties: string[];
+  /** v3 K-A：书籍档案里本章容易卡住的地方（据模型了解） */
+  hardSpots: string[];
 }
 
 const MAX_PREREQUISITES = 4;
+const MAX_HARD_SPOTS = 2;
 const MAX_PEER_DIFFICULTIES = 2;
 
 /** 章节文本中是否出现某个术语（规范化后匹配，忽略大小写与标点） */
@@ -263,14 +268,17 @@ export const buildChapterPreview = (params: {
   goals: ReadingGoals | null;
   /** 本章相关的读者难点（peerSummary.difficultiesForChapter 的 point） */
   peerDifficulties?: string[];
+  /** 知识模式：书籍档案里本章要回答的问题（没有原文要点时使用）与容易卡住的地方 */
+  profileQuestion?: string;
+  profileHardSpots?: string[];
 }): ChapterPreview | null => {
   const { docIndex, chapterText, guide, points, goals } = params;
   const peerDifficulties = (params.peerDifficulties || []).slice(
     0,
     MAX_PEER_DIFFICULTIES
   );
-  const entry = guide?.chapters.find((c) => c.docIndex === docIndex);
-  const question = points?.question || entry?.summary || "";
+  const entry = guideEntryFor(guide, docIndex);
+  const question = points?.question || params.profileQuestion || entry?.summary || "";
   const { advice, reason } = effectiveAdvice(docIndex, guide, goals);
   const normalized = normalizeForMatch(chapterText);
   const prerequisites = (guide?.concepts || [])
@@ -286,15 +294,18 @@ export const buildChapterPreview = (params: {
       explanation: c.explanation,
       firstDocIndex: c.firstDocIndex,
     }));
+  const hardSpots = (params.profileHardSpots || []).slice(0, MAX_HARD_SPOTS);
+  const chapterKey = entry?.docIndex ?? docIndex;
   const questions = (goals?.questions || []).filter((q) =>
-    q.docIndexes.includes(docIndex)
+    q.docIndexes.includes(chapterKey)
   );
   if (
     !question &&
     !advice &&
     prerequisites.length === 0 &&
     questions.length === 0 &&
-    peerDifficulties.length === 0
+    peerDifficulties.length === 0 &&
+    hardSpots.length === 0
   )
     return null;
   return {
@@ -305,6 +316,7 @@ export const buildChapterPreview = (params: {
     prerequisites,
     questions,
     peerDifficulties,
+    hardSpots,
   };
 };
 

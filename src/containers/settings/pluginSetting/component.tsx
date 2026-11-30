@@ -413,9 +413,11 @@ const SettingDialog = () => {
                         ? "dict"
                         : item.type === "voice"
                           ? "speaker"
-                          : item.type === "translation" || item.type === "ocr"
+                          : item.type === "translation"
                             ? "translation"
-                            : "ai-assist"
+                            : item.type === "ocr"
+                              ? "convert-text"
+                              : "ai-assist"
                     } setting-plugin-icon`}
                   ></span>
                   <span className="setting-plugin-name">
@@ -509,10 +511,11 @@ const SettingDialog = () => {
                         ? "dict"
                         : item.plugin.type === "voice"
                           ? "speaker"
-                          : item.plugin.type === "translation" ||
-                              item.plugin.type === "ocr"
+                          : item.plugin.type === "translation"
                             ? "translation"
-                            : "ai-assist"
+                            : item.plugin.type === "ocr"
+                              ? "convert-text"
+                              : "ai-assist"
                     } setting-plugin-icon`}
                   ></span>
                   <span className="setting-plugin-name">{t(item.name)}</span>

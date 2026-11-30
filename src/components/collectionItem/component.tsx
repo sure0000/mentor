@@ -186,7 +186,7 @@ const CollectionItem: React.FC<CollectionItemProps> = (props) => {
           </div>
           {isSelectBook || isHover ? (
             <span
-              className="icon-message book-selected-icon"
+              className="icon-selected book-selected-icon"
               onMouseEnter={() => {
                 setIsHover(true);
               }}
@@ -292,7 +292,7 @@ const CollectionItem: React.FC<CollectionItemProps> = (props) => {
             {renderCover(120, 170)}
             {isSelectBook || isHover ? (
               <span
-                className="icon-message book-selected-icon"
+                className="icon-selected book-selected-icon"
                 onMouseEnter={() => {
                   setIsHover(true);
                 }}

@@ -12,6 +12,10 @@ import {
   buildQaSystem,
 } from "./bookQa";
 import type { ChatTurn } from "./bookQa";
+import { guideEntryFor } from "./bookGuide";
+import { loadBookGuide } from "./bookGuideService";
+import { buildProfileBackground, profileChapterOf } from "./bookProfile";
+import { getCompanionSource, loadBookProfile } from "./bookProfileService";
 
 /** 设置项：防剧透（只检索当前位置之前的章节，FR-QA-04） */
 export const SPOILER_SAFE_KEY = "isAiSpoilerSafe";
@@ -45,8 +49,21 @@ export const prepareQa = (params: {
   history: ChatTurn[];
   currentDocIndex: number;
   fallbackChapterText: string;
+  /** 额外的检索词（如「回到前文」时选中文字依赖的前文概念） */
+  extraQuery?: string;
 }): QaRequest => {
   const index = loadCachedIndex(params.book);
+  // v3 K-B：知识模式下附上模型对本书的了解，帮助联系前后文
+  let background = "";
+  if (index && getCompanionSource(index) === "knowledge") {
+    const guide = loadBookGuide(index.bookKey);
+    const entry = guideEntryFor(guide, params.currentDocIndex);
+    background = buildProfileBackground({
+      guide,
+      chapter: profileChapterOf(loadBookProfile(index), params.currentDocIndex),
+      chapterStart: entry?.docIndex ?? params.currentDocIndex,
+    });
+  }
   const spoilerSafe = isSpoilerSafe();
   const current = index?.chapters.find((c) => c.docIndex === params.currentDocIndex) || null;
   const currentRef: QaContextRef | null = current
@@ -57,7 +74,7 @@ export const prepareQa = (params: {
   let passages: ScoredPassage[] = [];
   if (index) {
     // 检索词包含选中文字，让「这段话在别处还提到吗」类问题也能命中
-    const query = params.question + " " + params.selection.slice(0, 200);
+    const query = params.question + " " + params.selection.slice(0, 200) + (params.extraQuery ? " " + params.extraQuery : "");
     passages = retrievePassages(
       index,
       query,
@@ -82,6 +99,7 @@ export const prepareQa = (params: {
       passages,
       history: params.history,
       spoilerSafe,
+      background,
     }),
     context: {
       passages: passages.map((p) => ({ docIndex: p.docIndex, chapterTitle: p.chapterTitle, text: p.text })),

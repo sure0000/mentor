@@ -24,7 +24,6 @@ import {
   MarksLanguage,
   MarksRenderScope,
   estimateBookMarks,
-  isChapterTaskRunning,
   getMarksLanguage,
   getMarksRenderScope,
   isFocusMode,
@@ -58,11 +57,24 @@ import {
   subscribeOpenChapter,
   takePendingChapter,
 } from "../../../utils/aiReading/guideNav";
-import ChapterCompanion, { KindCounts, errorText } from "../chapterCompanion/component";
+import ChapterCompanion, { errorText } from "../chapterCompanion/component";
 import BookOverview from "../bookOverview";
 import ReadingGoalsCard, { PURPOSE_LABEL_KEYS } from "../readingGoalsCard/component";
 import PeerSummaryCard from "../peerSummaryCard";
 import { exportReadingNotes } from "../../../utils/aiReading/readingReviewService";
+import { findGroup, groupChapters } from "../../../utils/aiReading/chapterGroups";
+import {
+  ProfileJobState,
+  cancelProfileJob,
+  getCompanionSource,
+  getSourceOverride,
+  identifyBook,
+  loadBookIdentity,
+  setSourceOverride,
+  subscribeProfileJob,
+} from "../../../utils/aiReading/bookProfileService";
+import { profileJobText } from "./profileJobText";
+import { cancelBookPageBriefs } from "../../../utils/aiReading/pageBriefService";
 import "../bookGuide/bookGuide.css";
 import "../bookOverview/bookOverview.css";
 import "../chapterPoints/chapterPoints.css";
@@ -127,6 +139,7 @@ const ReadingCompanion = () => {
   const [goals, setGoals] = useState<ReadingGoals | null>(null);
   const [jobState, setJobState] = useState<MarksJobState | null>(null);
   const [guideJob, setGuideJob] = useState<GuideJobState | null>(null);
+  const [profileJob, setProfileJob] = useState<ProfileJobState | null>(null);
   const [version, setVersion] = useState(0);
   const mounted = useRef(true);
 
@@ -194,6 +207,26 @@ const ReadingCompanion = () => {
     [currentBook?.key]
   );
 
+  // 书籍识别 / 档案任务的进度；完成后刷新（伴读来源、导读状态）
+  useEffect(
+    () =>
+      subscribeProfileJob((s) => {
+        setProfileJob(s && s.bookKey === currentBook?.key ? s : null);
+        if (s?.bookKey === currentBook?.key) setVersion((v) => v + 1);
+      }),
+    [currentBook?.key]
+  );
+
+  // K1：打开伴读面板、索引就绪后识别本书（一次短调用，结果缓存；没配置 AI 时跳过）
+  useEffect(() => {
+    if (!index || !currentBook?.key) return;
+    identifyBook(
+      { name: currentBook.name, author: currentBook.author, publisher: currentBook.publisher },
+      index
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [index]);
+
   useEffect(() => {
     const rendition = htmlBook?.rendition;
     if (!rendition) return;
@@ -205,10 +238,13 @@ const ReadingCompanion = () => {
     return onReaderPositionChange(rendition, update);
   }, [htmlBook]);
 
-  // 读者翻到了面板里选定的章节：恢复跟随阅读位置
+  // 读者翻到了面板里选定的章节：恢复跟随阅读位置。
+  // 从下拉选的是一章的第一页（章的标识），翻到这一章的任一页都算
   useEffect(() => {
-    if (pinnedDocIndex !== null && pinnedDocIndex === currentDocIndex) setPinnedDocIndex(null);
-  }, [pinnedDocIndex, currentDocIndex]);
+    if (pinnedDocIndex === null || currentDocIndex < 0) return;
+    const group = index ? findGroup(groupChapters(markableChapters(index)), currentDocIndex) : null;
+    if (pinnedDocIndex === currentDocIndex || group?.key === pinnedDocIndex) setPinnedDocIndex(null);
+  }, [pinnedDocIndex, currentDocIndex, index]);
 
   // 从书页点击标注进入
   useEffect(
@@ -305,6 +341,8 @@ const ReadingCompanion = () => {
     // 先停掉本书的后台生成，否则清除后又会写回
     stopBookMarksTasks(currentBook.key);
     if (guideJob) pauseGuideJob();
+    cancelProfileJob(currentBook.key);
+    cancelBookPageBriefs(currentBook.key);
     clearBookAiCache(currentBook.key);
     // 书页上的标注与读者摘录随之清掉
     notifyMarksChanged(currentBook.key);
@@ -401,7 +439,11 @@ const ReadingCompanion = () => {
   const chapters = markableChapters(index);
   const shownDocIndex = pinnedDocIndex ?? currentDocIndex;
   const shownChapter = chapters.find((c) => c.docIndex === shownDocIndex) || null;
-  const isFollowing = pinnedDocIndex === null || pinnedDocIndex === currentDocIndex;
+  // PDF 等按页切分的书，同一章的每页标题相同：下拉里每章只列一次
+  const groups = groupChapters(chapters);
+  const shownGroup = findGroup(groups, shownDocIndex);
+  const currentGroup = findGroup(groups, currentDocIndex);
+  const isFollowing = pinnedDocIndex === null || shownGroup === currentGroup;
 
   const jumpTo = async (docIndex: number) => {
     const chapter = index.chapters.find((c) => c.docIndex === docIndex);
@@ -418,21 +460,30 @@ const ReadingCompanion = () => {
       <div className="ai-rc-chapter-bar">
         <select
           className="ai-rc-chapter-select"
-          value={shownChapter ? shownChapter.docIndex : ""}
+          value={shownGroup ? shownGroup.key : ""}
           onChange={(e) => {
-            const d = Number(e.target.value);
+            const key = Number(e.target.value);
             setFocus(null);
-            setPinnedDocIndex(d === currentDocIndex ? null : d);
+            // 正在读的页就在所选章里：恢复跟随
+            setPinnedDocIndex(currentGroup?.key === key ? null : key);
           }}
         >
-          {!shownChapter && <option value="">{t("Select a chapter")}</option>}
-          {chapters.map((c) => (
-            <option key={c.docIndex} value={c.docIndex}>
-              {c.title}
-              {c.docIndex === currentDocIndex ? ` · ${t("Reading now")}` : ""}
+          {!shownGroup && <option value="">{t("Select a chapter")}</option>}
+          {groups.map((g) => (
+            <option key={g.key} value={g.key}>
+              {g.title}
+              {g === currentGroup ? ` · ${t("Reading now")}` : ""}
             </option>
           ))}
         </select>
+        {shownGroup && shownGroup.docIndexes.length > 1 && shownChapter && (
+          <span className="ai-guide-hint ai-rc-page-hint">
+            {t("AI_RC_PAGE_OF", {
+              page: shownGroup.docIndexes.indexOf(shownChapter.docIndex) + 1,
+              total: shownGroup.docIndexes.length,
+            })}
+          </span>
+        )}
         {!isFollowing && shownChapter && (
           <span className="ai-guide-link" onClick={() => jumpTo(shownChapter.docIndex)}>
             {t("Jump to this chapter")}
@@ -543,8 +594,79 @@ const ReadingCompanion = () => {
           : t("Done")
     : `${doneCount}/${chapters.length}`;
 
+  // 伴读来源：模型知识 / 逐章读原文
+  const identity = isBookTab ? loadBookIdentity(index) : null;
+  const source = isBookTab ? getCompanionSource(index) : "unknown";
+  const override = isBookTab ? getSourceOverride(index) : null;
+  const isProfileRunning = profileJob?.phase === "identify" || profileJob?.phase === "profile";
+  const sourceStatus = isProfileRunning && profileJob
+    ? profileJobText(t, profileJob)
+    : profileJob?.phase === "error"
+      ? profileJobText(t, profileJob)
+      : source === "knowledge"
+        ? t("Model knowledge")
+        : source === "text"
+          ? t("Reading the text")
+          : hasAiBackend()
+            ? t("Not recognized yet")
+            : t("AI_GUIDE_NO_SERVICE");
+  const sourceDesc = !identity
+    ? t("AI_SOURCE_DESC")
+    : identity.familiarity === "familiar"
+      ? t("AI_SOURCE_FAMILIAR", { work: identity.work })
+      : identity.familiarity === "partial"
+        ? t("AI_SOURCE_PARTIAL", { work: identity.work })
+        : t("AI_SOURCE_UNFAMILIAR");
+  const switchSource = (next: "knowledge" | "text") => {
+    setSourceOverride(index, next);
+    // 书页上的「解读本页」入口与页边注随来源切换
+    notifyMarksChanged(currentBook.key);
+    setVersion((v) => v + 1);
+  };
+
   const renderBookHome = () => (
     <div className="ai-points-body">
+      <div className="ai-guide-hint ai-rc-tab-hint">{t("AI_RC_BOOK_TAB_HINT")}</div>
+      {renderFeature({
+        title: t("Companion source"),
+        desc: sourceDesc,
+        status: sourceStatus,
+        isDone: source !== "unknown" && !isProfileRunning,
+        extra: (
+          <div className="ai-rc-feature-extra">
+            {isProfileRunning && <span className="icon-loading ai-guide-spin"></span>}
+            {identity && identity.probes.length > 0 && (
+              <span className="ai-guide-hint" title={t("AI_SOURCE_PROBE_HINT")}>
+                {t("Probe hit rate")} {Math.round(identity.hitRate * 100)}%
+              </span>
+            )}
+            {!isProfileRunning && source !== "knowledge" && (identity || override) && (
+              <span className="ai-guide-link" onClick={() => switchSource("knowledge")}>
+                {t("Use model knowledge")}
+              </span>
+            )}
+            {!isProfileRunning && source === "knowledge" && (
+              <span className="ai-guide-link" onClick={() => switchSource("text")}>
+                {t("Read the text instead")}
+              </span>
+            )}
+            {!isProfileRunning && !identity && hasAiBackend() && (
+              <span
+                className="ai-guide-link"
+                onClick={() =>
+                  identifyBook(
+                    { name: currentBook.name, author: currentBook.author, publisher: currentBook.publisher },
+                    index,
+                    true
+                  )
+                }
+              >
+                {t("Recognize this book")}
+              </span>
+            )}
+          </div>
+        ),
+      })}
       {renderFeature({
         title: t("Book overview"),
         desc: t("AI_BOOK_OVERVIEW_DESC"),
@@ -606,38 +728,6 @@ const ReadingCompanion = () => {
         onClick: handleExportNotes,
       })}
 
-      <div className="ai-rc-list-head">
-        <span className="ai-points-label">{t("Chapter list")}</span>
-        <span className="ai-guide-hint">{t("AI_CHAPTER_LIST_HINT")}</span>
-      </div>
-      <div className="ai-rc-chapter-list">
-        {chapters.map((c) => {
-          const marks = chapterMarks.get(c.docIndex);
-          return (
-            <div
-              key={c.docIndex}
-              className={"ai-guide-item" + (c.docIndex === currentDocIndex ? " ai-guide-item-current" : "")}
-              onClick={() => {
-                setFocus(null);
-                openChapter(c.docIndex === currentDocIndex ? null : c.docIndex);
-              }}
-            >
-              <span className="ai-guide-item-title">{c.title}</span>
-              <span className="ai-guide-item-meta ai-rc-item-meta">
-                {isChapterTaskRunning(index.bookKey, c.docIndex) ? (
-                  <span>
-                    <span className="icon-loading ai-guide-spin"></span> {t("Generating")}
-                  </span>
-                ) : marks ? (
-                  <KindCounts marks={marks} />
-                ) : (
-                  t("Not generated")
-                )}
-              </span>
-            </div>
-          );
-        })}
-      </div>
     </div>
   );
 

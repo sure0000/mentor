@@ -467,28 +467,28 @@ const Stats = () => {
 
   const cards = [
     {
-      icon: "icon-bookshelf",
+      icon: "icon-book-read",
       value: totalBooks,
       label: t("Books read"),
       color: textColor,
       iconSize: 24,
     },
     {
-      icon: "icon-grid",
+      icon: "icon-reading-time",
       value: ReadingTimeUtil.formatDuration(totalSeconds),
       label: t("Total reading time"),
       color: textColor,
       iconSize: 22,
     },
     {
-      icon: "icon-clock",
+      icon: "icon-streak",
       value: `${longestStreak}`,
       label: t("Reading streak (days)"),
       color: textColor,
       iconSize: 28,
     },
     {
-      icon: "icon-chart",
+      icon: "icon-daily-average",
       value: ReadingTimeUtil.formatDuration(avgDailySeconds),
       label: t("Daily average"),
       color: textColor,

@@ -381,3 +381,11 @@
   min-height: 0;
   height: auto;
 }
+.ai-rc-page-hint {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.ai-rc-tab-hint {
+  margin-bottom: 10px;
+  line-height: 1.5;
+}

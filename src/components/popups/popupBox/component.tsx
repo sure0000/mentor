@@ -532,7 +532,7 @@ const PopupBox = (props: PopupBoxProps) => {
           )}
           {!isAssistantSidebar && (
             <span
-              className={`icon-sidebar popup-pin-handle ${isDockedRight ? "" : "popup-close"}`}
+              className={`${isDockedRight ? "icon-undock" : "icon-panel-right-open"} popup-pin-handle ${isDockedRight ? "" : "popup-close"}`}
               onClick={handleToggleDock}
               title={t(isDockedRight ? "Unpin" : "Pin to right")}
               style={
@@ -549,7 +549,7 @@ const PopupBox = (props: PopupBoxProps) => {
           )}
           {!isAssistantSidebar && (
             <span
-              className={`icon-menu popup-drag-handle ${isDockedRight ? "" : "popup-close"}`}
+              className={`icon-move popup-drag-handle ${isDockedRight ? "" : "popup-close"}`}
               onMouseDown={handleDragStart}
               title={t("Move")}
               style={

@@ -6,7 +6,7 @@ export const viewMode = [
   },
   {
     name: "List",
-    icon: "menu",
+    icon: "list",
     mode: "list",
   },
 

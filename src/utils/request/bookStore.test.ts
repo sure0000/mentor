@@ -16,6 +16,7 @@ import {
   toStoreBook,
   toStoreBookDetail,
 } from "./bookStore";
+import { downloadOPDSFile } from "./opds";
 import type { OPDSEntry, OPDSLink } from "./opds";
 
 const gutenberg = bookSourceList.find((s) => s.id === "gutenberg")!;
@@ -201,6 +202,37 @@ describe("bookStore", () => {
     const href = new URL(found[0].entry!.links[0].href);
     expect(href.searchParams.get("page")).toBe("紅樓夢");
     expect(parseWikisourceSearch({}, "zh", ["红楼梦"])).toEqual([]);
+  });
+
+  it("下载拿到人机验证 HTML 页时报错，而不是当作 EPUB 导入", async () => {
+    const [book] = parseWikisourceSearch(
+      { query: { pages: [{ index: 1, title: "Frankenstein" }] } },
+      "en",
+      ["Frankenstein"]
+    );
+    const [link] = await resolveDownloadLinks(book);
+    expect(link.href).toBe(
+      "https://ws-export.wmcloud.org/?lang=en&page=Frankenstein&format=epub-3"
+    );
+    // ws-export 的 Anubis 对浏览器 UA 返回 200 + text/html 的验证页
+    vi.stubGlobal("fetch", vi.fn(async () =>
+      new Response("<title>Making sure you're not a bot!</title>", {
+        headers: { "content-type": "text/html; charset=utf-8" },
+      })
+    ));
+    try {
+      await expect(downloadOPDSFile("Frankenstein", link)).rejects.toThrow(/HTML/);
+      vi.stubGlobal("fetch", vi.fn(async () =>
+        new Response(new Uint8Array([0x50, 0x4b, 3, 4]), {
+          headers: { "content-type": "application/epub+zip" },
+        })
+      ));
+      const file = await downloadOPDSFile("Frankenstein", link);
+      expect(file.name).toBe("Frankenstein.epub");
+      expect(file.size).toBe(4);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("Internet Archive 只查公版馆藏并从文件清单取下载链接", () => {

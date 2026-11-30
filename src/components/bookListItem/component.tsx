@@ -188,7 +188,7 @@ const BookListItem: React.FC<BookItemProps> = (props) => {
         )}
         {isSelectBook || isHover ? (
           <span
-            className="icon-message book-selected-icon"
+            className="icon-selected book-selected-icon"
             onMouseEnter={() => {
               setIsHover(true);
             }}

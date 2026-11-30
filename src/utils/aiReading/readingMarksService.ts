@@ -11,6 +11,15 @@ import {
   runText,
 } from "./chapterPointsService";
 import { MAX_CHAPTER_CHARS } from "./chapterPoints";
+import { marksLanguageLine } from "./companionLanguage";
+export {
+  MARKS_LANG_KEY,
+  getMarksLanguage,
+  marksLanguageLine,
+  profileLanguageLine,
+  setMarksLanguage,
+} from "./companionLanguage";
+export type { MarksLanguage } from "./companionLanguage";
 import { getPrompt } from "./aiGateway";
 import type { PromptKey } from "./prompts";
 import { GuideEstimate, analyzableChapters, estimateGuideCost } from "./bookGuide";
@@ -22,7 +31,6 @@ import {
   BookIndex,
   IndexChapter,
   detectBookLanguage,
-  languageInstruction,
 } from "./indexText";
 import {
   ActionResult,
@@ -240,37 +248,22 @@ export const runCompanionAction = async (params: {
   onText: (delta: string) => void;
   onRunning?: (task: RunningTask) => void;
 }): Promise<ActionResult> => {
-  if (!hasAiBackend()) throw new AiTaskError("no-service");
   const { annotation } = params;
   const para = chapterParagraphs(params.chapter)[annotation.para - 1] || "";
   const selection = [
     annotation.quote,
     annotation.footnote ? `（注脚：${annotation.footnote}）` : "",
     para && para !== annotation.quote ? `\n所在段落：${para}` : "",
-  ]
-    .join("")
-    .slice(0, 3000);
-  const qa = prepareQa({
+  ].join("");
+  const result = await runSelectionAction({
     book: params.book,
-    question: getPrompt(ACTION_PROMPT_KEYS[params.action]),
     selection,
-    history: [],
-    currentDocIndex: params.chapter.docIndex,
+    docIndex: params.chapter.docIndex,
     fallbackChapterText: params.chapter.text,
-  });
-  const { text: raw, durationMs } = await runText({
-    system: qa.system,
-    prompt: qa.prompt,
+    action: params.action,
     onText: params.onText,
     onRunning: params.onRunning,
   });
-  const usage = `${(durationMs / 1000).toFixed(1)}s`;
-  const result: ActionResult = {
-    content: stripRefMarkers(stripSources(raw)),
-    sources: parseSources(raw, qa.context),
-    usage,
-    createdAt: Date.now(),
-  };
   const marks = loadChapterMarks(params.index.bookKey, params.chapter);
   if (marks) {
     const key = annotationKey(annotation);
@@ -278,6 +271,44 @@ export const runCompanionAction = async (params: {
     saveChapterMarks(params.index.bookKey, marks);
   }
   return result;
+};
+
+/**
+ * 对书页上任意选中的文字运行伴读功能（辅助阅读 / 知识关联 / 拓展阅读）。不落盘：与选中内容强相关，关掉即弃。
+ */
+export const runSelectionAction = async (params: {
+  book: Book;
+  selection: string;
+  docIndex: number;
+  fallbackChapterText: string;
+  action: CompanionAction;
+  /** 读者在书页上任意划选的文字（不是 AI 标出的核心观点）：提示词里的「这条核心观点」改称「这段文字」 */
+  isFreeSelection?: boolean;
+  onText: (delta: string) => void;
+  onRunning?: (task: RunningTask) => void;
+}): Promise<ActionResult> => {
+  if (!hasAiBackend()) throw new AiTaskError("no-service");
+  const prompt = getPrompt(ACTION_PROMPT_KEYS[params.action]);
+  const qa = prepareQa({
+    book: params.book,
+    question: params.isFreeSelection ? prompt.split("这条核心观点").join("这段文字") : prompt,
+    selection: params.selection.slice(0, 3000),
+    history: [],
+    currentDocIndex: params.docIndex,
+    fallbackChapterText: params.fallbackChapterText,
+  });
+  const { text: raw, durationMs } = await runText({
+    system: qa.system,
+    prompt: qa.prompt,
+    onText: params.onText,
+    onRunning: params.onRunning,
+  });
+  return {
+    content: stripRefMarkers(stripSources(raw)),
+    sources: parseSources(raw, qa.context),
+    usage: `${(durationMs / 1000).toFixed(1)}s`,
+    createdAt: Date.now(),
+  };
 };
 
 // ---- 全书任务：逐章生成（已有缓存的跳过），可暂停 / 继续 ----
@@ -380,22 +411,7 @@ export const startMarksJob = async (bookTitle: string, index: BookIndex) => {
   }
 };
 
-// ---- 说明语言 ----
-
-/** 注脚与概括的语言：zh（默认）= 一律中文；book = 跟随书籍语言。原文 quote 始终保持原文语言 */
-export type MarksLanguage = "zh" | "book";
-export const MARKS_LANG_KEY = "aiReadingMarksLang";
-
-export const getMarksLanguage = (): MarksLanguage =>
-  ConfigService.getReaderConfig(MARKS_LANG_KEY) === "book" ? "book" : "zh";
-
-export const setMarksLanguage = (lang: MarksLanguage) => {
-  ConfigService.setReaderConfig(MARKS_LANG_KEY, lang);
-};
-
-const marksLanguageLine = (bookLang: "zh" | "en") =>
-  (getMarksLanguage() === "zh" ? "overview 与 footnote 一律使用简体中文。" : languageInstruction(bookLang)) +
-  "quote 必须保持原文语言，逐字复制，不得翻译。";
+// ---- 说明语言（见 companionLanguage.ts） ----
 
 // ---- 书页渲染设置与面板导航 ----
 

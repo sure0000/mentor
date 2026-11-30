@@ -478,7 +478,8 @@ const BookView = ({ modeSwitch, wishlistOnly = false }: BookViewProps) => {
       );
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      toast.error(t("Import failed") + ": " + msg, {
+      // 已知的下载错误有译文（如人机验证页），其余（HTTP 状态码等）原样显示
+      toast.error(t("Import failed") + ": " + t(msg), {
         id: "book-store-download",
       });
     } finally {

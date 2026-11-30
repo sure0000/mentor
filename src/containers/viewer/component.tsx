@@ -30,6 +30,7 @@ import {
 } from "../../utils/reader/quoteMark";
 import Note from "../../models/Note";
 import { isNightReaderBg } from "../../constants/themeList";
+import { getReaderBackgroundColor } from "../../utils/reader/readerTheme";
 import PageWidget from "../pageWidget";
 import {
   BRUSH_COLORS,
@@ -514,12 +515,10 @@ const Viewer = (props: ViewerProps) => {
         // 全文翻译改由应用层按小段插入（utils/reader/fullTranslation.ts），引擎内置的整段翻译关闭
         fullTranslationMode: "no",
         textOrientation: ConfigService.getReaderConfig("textOrientation"),
-        isDarkMode: isNightReaderBg(
-          ConfigService.getReaderConfig("backgroundColor")
-        )
-          ? "yes"
-          : "no",
-        backgroundColor: ConfigService.getReaderConfig("backgroundColor"),
+        // 未设置背景时按界面皮肤取默认色（与 store 里的 reader.backgroundColor 一致）；
+        // 只看配置会在深色皮肤下得到「深色书页 + 引擎按浅色排的黑字」，打开书一团黑
+        isDarkMode: isNightReaderBg(getReaderBackgroundColor()) ? "yes" : "no",
+        backgroundColor: getReaderBackgroundColor(),
         isMobile: "no",
         isIndent: ConfigService.getReaderConfig("isIndent"),
         isHyphenation: ConfigService.getReaderConfig("isHyphenation"),

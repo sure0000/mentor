@@ -95,10 +95,10 @@ const SettingDialog = () => {
           {/* First group */}
           <div className="setting-dialog-sidebar-group">
             {renderSidebarItem("general", "icon-setting", "General", "")}
-            {renderSidebarItem("data", "icon-archive", "Data", "15px")}
+            {renderSidebarItem("data", "icon-database", "Data", "15px")}
             {renderSidebarItem(
               "reading",
-              "icon-bookshelf-line",
+              "icon-reading",
               "Reading",
               ""
             )}
@@ -110,7 +110,7 @@ const SettingDialog = () => {
             )}
             {renderSidebarItem(
               "appearance",
-              "icon-highlight-line",
+              "icon-palette",
               "Appearance",
               "20px"
             )}
@@ -123,17 +123,17 @@ const SettingDialog = () => {
 
           {/* Second group */}
           <div className="setting-dialog-sidebar-group">
-            {renderSidebarItem("plugins", "icon-internet", "Plugins", "")}
+            {renderSidebarItem("plugins", "icon-plugin", "Plugins", "")}
             {renderSidebarItem(
               "ai",
-              "icon-idea-line",
+              "icon-ai-assist",
               "AI service",
               "18px"
             )}
             {isElectron &&
               renderSidebarItem(
                 "dict",
-                "icon-address-book",
+                "icon-dict",
                 "Local dictionary",
                 "18px"
               )}

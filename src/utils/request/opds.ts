@@ -425,6 +425,11 @@ export async function downloadOPDSFile(
     retries: 0,
   });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  // 人机验证页、登录页等会以 200 + HTML 返回，按书籍扩展名保存后只会导入失败
+  const contentType = response.headers.get("content-type") || "";
+  if (/^text\/html\b/i.test(contentType) && !/^x?html?$/i.test(ext)) {
+    throw new Error("Unexpected HTML response instead of book file");
+  }
   const arrayBuffer = await response.arrayBuffer();
   const fileName = title.replace(/[/\\?%*:|"<>]/g, "-") + "." + ext;
   return new File([arrayBuffer], fileName);

@@ -1,6 +1,6 @@
 .menu-list {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   width: 324px;
   padding: 8px;
   gap: 2px;
@@ -28,8 +28,6 @@
 .speech-start-option,
 .assistant-option,
 .explain-option,
-.setting-option,
-.search-book-option,
 .browser-option,
 .dict-option,
 .wikipedia-option,
@@ -58,8 +56,6 @@
 .speech-start-option:hover,
 .assistant-option:hover,
 .explain-option:hover,
-.setting-option:hover,
-.search-book-option:hover,
 .browser-option:hover,
 .dict-option:hover,
 .wikipedia-option:hover,
@@ -73,8 +69,6 @@
 .speech-start-icon,
 .assistant-icon,
 .explain-icon,
-.setting-icon,
-.search-book-icon,
 .browser-icon,
 .dict-icon,
 .baidu-icon,
@@ -106,9 +100,6 @@
   color: #f16464;
   font-size: 22px;
 }
-.search-book-icon {
-  color: #6867d1;
-}
 .browser-icon {
   color: #01b7bc;
   font-size: 22px;
@@ -134,4 +125,34 @@
 }
 .bing-icon {
   color: rgb(252, 204, 136);
+}
+/* AI 伴读：划线后直接在书页旁使用伴读功能 */
+.menu-companion-row {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 6px 4px 0;
+  border-top: 1px solid var(--divider);
+  font-size: 12px;
+}
+.menu-companion-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: auto;
+  opacity: 0.7;
+  white-space: nowrap;
+}
+.menu-companion-action {
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: var(--hover-bg);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.menu-companion-action:hover {
+  background: var(--brand-soft);
+  color: var(--brand);
 }

@@ -1,6 +1,6 @@
 // AI 伴读 v2 阶段 D：回顾卡（F10）与个人读书笔记（F11）的纯逻辑。无 DOM / 无 IPC，便于单测。
 // 设计见 docs/ai-reading/deep-reading-design.md §3.4。
-import type { BookGuide } from "./bookGuide";
+import { BookGuide, guideEntryFor } from "./bookGuide";
 import type { ChapterPoints } from "./chapterPoints";
 import type { ChapterMarks } from "./readingMarks";
 import type { ReadingGoals } from "./readingGoals";
@@ -52,7 +52,7 @@ export const buildResumeCard = (params: {
 }): ResumeCard | null => {
   const { visit, now, guide } = params;
   if (!visit || now - visit.lastAt < RECAP_AFTER_MS) return null;
-  const entry = guide?.chapters.find((c) => c.docIndex === visit.docIndex);
+  const entry = guideEntryFor(guide, visit.docIndex);
   const chapterQuestion = params.points?.question || entry?.summary || "";
   const concepts = (guide?.concepts || [])
     .filter((c) => c.firstDocIndex >= 0 && c.firstDocIndex <= visit.docIndex)

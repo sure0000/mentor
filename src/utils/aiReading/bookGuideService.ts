@@ -63,11 +63,21 @@ export const loadBookGuide = (bookKey: string): BookGuide | null => {
   }
 };
 
-const saveBookGuide = (guide: BookGuide) => {
+export const saveBookGuide = (guide: BookGuide) => {
   window.electronAPI.fs.writeFileSync(
     guideFile(guide.bookKey),
     JSON.stringify(guide, null, 1)
   );
+};
+
+export const deleteBookGuide = (bookKey: string) => {
+  try {
+    const fs = window.electronAPI.fs;
+    const file = guideFile(bookKey);
+    if (fs.existsSync(file)) fs.unlinkSync(file);
+  } catch (e) {
+    console.warn("AI guide cache delete failed", e);
+  }
 };
 
 export const estimateBookGuide = (index: BookIndex): GuideEstimate => {
@@ -81,6 +91,8 @@ export const estimateBookGuide = (index: BookIndex): GuideEstimate => {
 
 /** 章节要点全部齐备时，导读是否落后于这些要点（某章重新生成过） */
 export const isGuideStale = (index: BookIndex, guide: BookGuide) => {
+  // 知识导读不依赖章节要点
+  if (guide.source === "knowledge") return false;
   const points = analyzableChapters(index)
     .map((c) => loadChapterPoints(index.bookKey, c))
     .filter((p): p is ChapterPoints => !!p);

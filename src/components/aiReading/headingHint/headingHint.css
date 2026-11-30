@@ -1,0 +1,31 @@
+/* 书页章节标题旁的「本章伴读」入口：轻量胶囊，悬停才完全显现，避免打扰阅读 */
+.ai-heading-hint {
+  position: fixed;
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 10px;
+  border-radius: 12px;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--brand);
+  background: var(--brand-soft);
+  opacity: 0.75;
+  cursor: pointer;
+  user-select: none;
+  transition: opacity 0.15s;
+  animation: ai-heading-hint-in 0.2s ease-out;
+}
+.ai-heading-hint:hover {
+  opacity: 1;
+}
+.ai-heading-hint-count {
+  color: var(--text-weak);
+}
+@keyframes ai-heading-hint-in {
+  from {
+    opacity: 0;
+  }
+}

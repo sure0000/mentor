@@ -2,11 +2,7 @@ import { useTranslation } from "react-i18next";
 
 import "./popupOption.css";
 
-import {
-  getEnabledPopupOptionKeys,
-  popupOptionMap,
-  PopupOptionKey,
-} from "../../../constants/popupList";
+import { popupList, PopupOptionKey } from "../../../constants/popupList";
 import {
   ConfigService,
   HighlightUtil,
@@ -15,7 +11,6 @@ import toast from "react-hot-toast";
 import {
   getSelection,
   getSelectionSentence,
-  searchInTheBook,
 } from "../../../utils/reader/mouseEvent";
 import copy from "copy-text-to-clipboard";
 import { getIframeDoc } from "../../../utils/reader/docUtil";
@@ -28,7 +23,12 @@ import { createHighlight } from "../../../utils/reader/noteUtil";
 import { captureQuoteAnchor } from "../../../utils/reader/quoteMark";
 import { Tooltip } from "react-tooltip";
 import { isElectron } from "react-device-detect";
-import { requestExplain } from "../../../utils/aiReading/guideNav";
+import {
+  requestExplain,
+  requestSelectionCompanion,
+} from "../../../utils/aiReading/guideNav";
+import { COMPANION_ACTIONS, CompanionAction } from "../../../utils/aiReading/readingMarks";
+import { ACTION_LABEL_KEYS } from "../../aiReading/readingCompanion/labels";
 import { useAppStore } from "../../../store/useAppStore";
 
 export interface PopupOptionProps {
@@ -50,7 +50,6 @@ const PopupOption = (props: PopupOptionProps) => {
   const handleOpenMenu = useAppStore((s) => s.handleOpenMenu);
   const handleNoteKey = useAppStore((s) => s.handleNoteKey);
   const handleMenuMode = useAppStore((s) => s.handleMenuMode);
-  const handlePopupOptionDialog = useAppStore((s) => s.handlePopupOptionDialog);
   const handleSpeechDialog = useAppStore((s) => s.handleSpeechDialog);
   const handleSpeechStartText = useAppStore((s) => s.handleSpeechStartText);
   const handleSpeechAutoStart = useAppStore((s) => s.handleSpeechAutoStart);
@@ -135,11 +134,6 @@ const PopupOption = (props: PopupOptionProps) => {
         : "https://www.google.com/search?q=" + query
     );
   };
-  const handleSearchBook = () => {
-    searchInTheBook("", currentBook, true);
-    handleOpenMenu(false);
-  };
-
   const handleSpeak = () => {
     var msg = new SpeechSynthesisUtterance();
     msg.text = getSelection(currentBook);
@@ -180,9 +174,12 @@ const PopupOption = (props: PopupOptionProps) => {
     handleOpenMenu(false);
   };
 
-  const handleOpenPopupOptionDialog = () => {
+  // AI 伴读：划选任意文字即可在书页旁使用伴读功能，不必先打开伴读面板
+  const handleCompanion = (action: CompanionAction) => {
+    const text = getSelection(currentBook);
+    if (!text) return;
+    requestSelectionCompanion({ text, docIndex: props.chapterDocIndex, action });
     handleOpenMenu(false);
-    handlePopupOptionDialog(true);
   };
 
   const handleOptionClick = (optionKey: PopupOptionKey) => {
@@ -198,9 +195,6 @@ const PopupOption = (props: PopupOptionProps) => {
         break;
       case "copy":
         handleCopy();
-        break;
-      case "search-book":
-        handleSearchBook();
         break;
       case "dict":
         handleDict();
@@ -226,55 +220,55 @@ const PopupOption = (props: PopupOptionProps) => {
   };
 
   const isFixedLayout = isFixedLayoutBook(currentBook);
-    const popupOptionKeys = getEnabledPopupOptionKeys().filter((item) => {
-      if (isFixedLayout && (item === "note" || item === "highlight")) {
-        return false;
-      }
-      // 依赖全书索引与本地 AI 调用，仅桌面端
-      if (item === "explain" && !isElectron) return false;
-      return true;
-    });
-    return (
-      <div className="menu-list">
-        <Tooltip id="option-tooltip" style={{ zIndex: 25 }} />
-        {popupOptionKeys.map((itemKey) => {
-          const item = popupOptionMap[itemKey];
-          return (
-            <div
-              key={item.key}
-              className={item.name + "-option"}
-              onClick={() => {
-                handleOptionClick(item.key);
-              }}
-            >
-              <span
-                data-tooltip-id="option-tooltip"
-                data-tooltip-content={t(item.title)}
-              >
-                <span
-                  className={`icon-${item.icon} ${item.name}-icon`}
-                  style={{ pointerEvents: "none" }}
-                ></span>
-              </span>
-              <span className="menu-option-label">{t(item.title)}</span>
-            </div>
-          );
-        })}
+  const options = popupList.filter((item) => {
+    if (isFixedLayout && (item.key === "note" || item.key === "highlight")) {
+      return false;
+    }
+    // 依赖全书索引与本地 AI 调用，仅桌面端
+    if (item.key === "explain" && !isElectron) return false;
+    return true;
+  });
+  return (
+    <div className="menu-list">
+      <Tooltip id="option-tooltip" style={{ zIndex: 25 }} />
+      {options.map((item) => (
         <div
-          className="setting-option"
+          key={item.key}
+          className={item.name + "-option"}
           onClick={() => {
-            handleOpenPopupOptionDialog();
+            handleOptionClick(item.key);
           }}
         >
           <span
             data-tooltip-id="option-tooltip"
-            data-tooltip-content={t("Customize popup menu")}
+            data-tooltip-content={t(item.title)}
           >
-            <span className="icon-setting setting-icon"></span>
+            <span
+              className={`icon-${item.icon} ${item.name}-icon`}
+              style={{ pointerEvents: "none" }}
+            ></span>
           </span>
-          <span className="menu-option-label">{t("Customize")}</span>
+          <span className="menu-option-label">{t(item.title)}</span>
         </div>
-      </div>
+      ))}
+      {isElectron && (
+        <div className="menu-companion-row">
+          <span className="menu-companion-label">
+            <span className="icon-companion"></span>
+            {t("Reading Companion")}
+          </span>
+          {COMPANION_ACTIONS.map((a) => (
+            <span
+              key={a}
+              className="menu-companion-action"
+              onClick={() => handleCompanion(a)}
+            >
+              {t(ACTION_LABEL_KEYS[a])}
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
   );
 };
 

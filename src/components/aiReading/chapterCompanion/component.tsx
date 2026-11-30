@@ -35,15 +35,10 @@ import {
   RunningTask,
   AI_TASK_ERROR_KEYS,
   hasAiBackend,
-  loadChapterPoints,
 } from "../../../utils/aiReading/chapterPointsService";
 import { visibleWhileStreaming } from "../../../utils/aiReading/bookQa";
 import { jumpToChapter, jumpToQuote } from "../../../utils/aiReading/readerAdapter";
-import { buildChapterPreview } from "../../../utils/aiReading/readingGoals";
-import { loadBookGuide } from "../../../utils/aiReading/bookGuideService";
-import { loadReadingGoals } from "../../../utils/aiReading/readingGoalsService";
-import { loadPeerSummary } from "../../../utils/aiReading/peerSummaryService";
-import { difficultiesForChapter } from "../../../utils/aiReading/peerSummary";
+import { loadChapterPreview, subscribeProfileJob } from "../../../utils/aiReading/bookProfileService";
 import QaAnswer from "../qaAnswer";
 import ChapterReflectionCard from "../chapterReflection";
 import ChapterPeers from "../chapterPeers";
@@ -108,6 +103,15 @@ const ChapterCompanion = ({ index, chapter, focus }: ChapterCompanionProps) => {
   const actionRun = useRef(0);
   const mounted = useRef(true);
   const paragraphs = chapterParagraphs(chapter);
+  // 书籍档案生成完成后重读读前内容
+  const [profileVersion, setProfileVersion] = useState(0);
+  useEffect(
+    () =>
+      subscribeProfileJob((s) => {
+        if (s?.bookKey === index.bookKey && s.phase === "done") setProfileVersion((v) => v + 1);
+      }),
+    [index.bookKey]
+  );
 
   useEffect(() => {
     mounted.current = true;
@@ -313,19 +317,9 @@ const ChapterCompanion = ({ index, chapter, focus }: ChapterCompanionProps) => {
   // 读前：本章问题、前文概念、相关引导问题、读者难点（只读缓存，不调用 AI）
   // 只在换章、本章标注更新时重读缓存（面板随翻页重渲染）
   const preview = useMemo(
-    () =>
-      buildChapterPreview({
-        docIndex: chapter.docIndex,
-        chapterText: chapter.text,
-        guide: loadBookGuide(index.bookKey),
-        points: loadChapterPoints(index.bookKey, chapter),
-        goals: loadReadingGoals(index.bookKey),
-        peerDifficulties: difficultiesForChapter(loadPeerSummary(index.bookKey), chapter.docIndex).map(
-          (p) => p.point
-        ),
-      }),
+    () => loadChapterPreview(index, chapter),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [index, chapter.docIndex, marks?.createdAt]
+    [index, chapter.docIndex, marks?.createdAt, profileVersion]
   );
   const titleOf = (docIndex: number) => index.chapters.find((c) => c.docIndex === docIndex)?.title || "";
   const jumpToDoc = async (docIndex: number) => {
@@ -392,6 +386,18 @@ const ChapterCompanion = ({ index, chapter, focus }: ChapterCompanionProps) => {
           <ul className="ai-preview-questions">
             {preview.questions.map((q) => (
               <li key={q.id}>{q.text}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {preview && preview.hardSpots.length > 0 && (
+        <div className="ai-points-section">
+          <div className="ai-points-label">
+            {t("Where readers often get stuck")} <span className="ai-knowledge-badge">{t("From model knowledge")}</span>
+          </div>
+          <ul className="ai-preview-questions">
+            {preview.hardSpots.map((d) => (
+              <li key={d}>{d}</li>
             ))}
           </ul>
         </div>
