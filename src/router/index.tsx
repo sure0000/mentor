@@ -23,123 +23,89 @@ const Router = () => {
         changeLanguage(lng);
       }
     } else {
+      const setDefaultLanguage = (language: string) => {
+        changeLanguage(language);
+        ConfigService.setReaderConfig("lang", language, false);
+      };
       if (navigator.language === "zh-CN" || navigator.language === "zh-SG") {
-        changeLanguage("zhCN");
-        ConfigService.setReaderConfig("lang", "zhCN");
+        setDefaultLanguage("zhCN");
       } else if (
         navigator.language === "zh-TW" ||
         navigator.language === "zh-HK"
       ) {
-        changeLanguage("zhTW");
-        ConfigService.setReaderConfig("lang", "zhTW");
+        setDefaultLanguage("zhTW");
       } else if (navigator.language === "zh-MO") {
-        changeLanguage("zhMO");
-        ConfigService.setReaderConfig("lang", "zhMO");
+        setDefaultLanguage("zhMO");
       } else if (navigator.language.startsWith("ro")) {
-        changeLanguage("ro");
-        ConfigService.setReaderConfig("lang", "ro");
+        setDefaultLanguage("ro");
       } else if (navigator.language.startsWith("ru")) {
-        changeLanguage("ru");
-        ConfigService.setReaderConfig("lang", "ru");
+        setDefaultLanguage("ru");
       } else if (navigator.language.startsWith("ja")) {
-        changeLanguage("ja");
-        ConfigService.setReaderConfig("lang", "ja");
+        setDefaultLanguage("ja");
       } else if (navigator.language.startsWith("ta")) {
-        changeLanguage("ta");
-        ConfigService.setReaderConfig("lang", "ta");
+        setDefaultLanguage("ta");
       } else if (navigator.language.startsWith("uk")) {
-        changeLanguage("uk");
-        ConfigService.setReaderConfig("lang", "uk");
+        setDefaultLanguage("uk");
       } else if (navigator.language.startsWith("sl")) {
-        changeLanguage("sl");
-        ConfigService.setReaderConfig("lang", "sl");
+        setDefaultLanguage("sl");
       } else if (navigator.language.startsWith("bo")) {
-        changeLanguage("bo");
-        ConfigService.setReaderConfig("lang", "bo");
+        setDefaultLanguage("bo");
       } else if (navigator.language.startsWith("hy")) {
-        changeLanguage("hy");
-        ConfigService.setReaderConfig("lang", "hy");
+        setDefaultLanguage("hy");
       } else if (navigator.language.startsWith("el")) {
-        changeLanguage("el");
-        ConfigService.setReaderConfig("lang", "el");
+        setDefaultLanguage("el");
       } else if (navigator.language.startsWith("hu")) {
-        changeLanguage("hu");
-        ConfigService.setReaderConfig("lang", "hu");
+        setDefaultLanguage("hu");
       } else if (navigator.language.startsWith("hi")) {
-        changeLanguage("hi");
-        ConfigService.setReaderConfig("lang", "hi");
+        setDefaultLanguage("hi");
       } else if (navigator.language.startsWith("id")) {
-        changeLanguage("id");
-        ConfigService.setReaderConfig("lang", "id");
+        setDefaultLanguage("id");
       } else if (navigator.language.startsWith("bg")) {
-        changeLanguage("bg");
-        ConfigService.setReaderConfig("lang", "bg");
+        setDefaultLanguage("bg");
       } else if (navigator.language.startsWith("it")) {
-        changeLanguage("it");
-        ConfigService.setReaderConfig("lang", "it");
+        setDefaultLanguage("it");
       } else if (navigator.language.startsWith("nl")) {
-        changeLanguage("nl");
-        ConfigService.setReaderConfig("lang", "nl");
+        setDefaultLanguage("nl");
       } else if (navigator.language.startsWith("bn")) {
-        changeLanguage("bn");
-        ConfigService.setReaderConfig("lang", "bn");
+        setDefaultLanguage("bn");
       } else if (navigator.language.startsWith("tl")) {
-        changeLanguage("tl");
-        ConfigService.setReaderConfig("lang", "tl");
+        setDefaultLanguage("tl");
       } else if (navigator.language.startsWith("sv")) {
-        changeLanguage("sv");
-        ConfigService.setReaderConfig("lang", "sv");
+        setDefaultLanguage("sv");
       } else if (navigator.language.startsWith("ga")) {
-        changeLanguage("ga");
-        ConfigService.setReaderConfig("lang", "ga");
+        setDefaultLanguage("ga");
       } else if (navigator.language.startsWith("th")) {
-        changeLanguage("th");
-        ConfigService.setReaderConfig("lang", "th");
+        setDefaultLanguage("th");
       } else if (navigator.language.startsWith("tr")) {
-        changeLanguage("tr");
-        ConfigService.setReaderConfig("lang", "tr");
+        setDefaultLanguage("tr");
       } else if (navigator.language.startsWith("ar")) {
-        changeLanguage("ar");
-        ConfigService.setReaderConfig("lang", "ar");
+        setDefaultLanguage("ar");
       } else if (navigator.language.startsWith("fr")) {
-        changeLanguage("fr");
-        ConfigService.setReaderConfig("lang", "fr");
+        setDefaultLanguage("fr");
       } else if (navigator.language.startsWith("es")) {
-        changeLanguage("es");
-        ConfigService.setReaderConfig("lang", "es");
+        setDefaultLanguage("es");
       } else if (navigator.language.startsWith("pt")) {
-        changeLanguage("ptBR");
-        ConfigService.setReaderConfig("lang", "ptBR");
+        setDefaultLanguage("ptBR");
       } else if (navigator.language.startsWith("fa")) {
-        changeLanguage("fa");
-        ConfigService.setReaderConfig("lang", "fa");
+        setDefaultLanguage("fa");
       } else if (navigator.language.startsWith("cs")) {
-        changeLanguage("cs");
-        ConfigService.setReaderConfig("lang", "cs");
+        setDefaultLanguage("cs");
       } else if (navigator.language.startsWith("de")) {
-        changeLanguage("de");
-        ConfigService.setReaderConfig("lang", "de");
+        setDefaultLanguage("de");
       } else if (navigator.language.startsWith("pl")) {
-        changeLanguage("pl");
-        ConfigService.setReaderConfig("lang", "pl");
+        setDefaultLanguage("pl");
       } else if (navigator.language.startsWith("am")) {
-        changeLanguage("am");
-        ConfigService.setReaderConfig("lang", "am");
+        setDefaultLanguage("am");
       } else if (navigator.language.startsWith("da")) {
-        changeLanguage("da");
-        ConfigService.setReaderConfig("lang", "da");
+        setDefaultLanguage("da");
       } else if (navigator.language.startsWith("fi")) {
-        changeLanguage("fi");
-        ConfigService.setReaderConfig("lang", "fi");
+        setDefaultLanguage("fi");
       } else if (navigator.language.startsWith("ie")) {
-        changeLanguage("ie");
-        ConfigService.setReaderConfig("lang", "ie");
+        setDefaultLanguage("ie");
       } else if (navigator.language.startsWith("vi")) {
-        changeLanguage("vi");
-        ConfigService.setReaderConfig("lang", "vi");
+        setDefaultLanguage("vi");
       } else {
-        changeLanguage("en");
-        ConfigService.setReaderConfig("lang", "en");
+        setDefaultLanguage("en");
       }
     }
   }, []);

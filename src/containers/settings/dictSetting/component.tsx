@@ -194,6 +194,13 @@ const DictSetting = () => {
 
   return (
       <>
+        <button
+          type="button"
+          className="dict-import-button"
+          onClick={handleImportClick}
+        >
+          {t("Import dictionary")} (MDX / StarDict / DICT / Slob / BGL)
+        </button>
         <div className="dict-setting-list">
           {isLoading ? (
             <div className="dict-setting-empty">
@@ -253,17 +260,6 @@ const DictSetting = () => {
         </div>
 
         {renderCloudDictSection()}
-
-        {/* Import button */}
-        <div
-          className="setting-dialog-new-plugin"
-          onClick={handleImportClick}
-        >
-          <span style={{ fontWeight: "bold" }}>
-            <Trans>Import dictionary</Trans>
-            <span>{"(MDX / StarDict / DICT / Slob / BGL)"}</span>
-          </span>
-        </div>
       </>
   );
 };

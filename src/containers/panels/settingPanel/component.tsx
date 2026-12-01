@@ -66,8 +66,9 @@ const SettingPanel = () => {
       );
     } else {
       const readerConfig = ConfigService.getAllObjectConfig("readerConfig");
-      KookitConfig.StyleKeys.forEach((key) => delete readerConfig[key]);
-      ConfigService.setAllObjectConfig(readerConfig, "readerConfig");
+      for (const key of KookitConfig.StyleKeys) {
+        if (key in readerConfig) ConfigService.setReaderConfig(key, "");
+      }
     }
 
     toast.success(t("Clear successful"));

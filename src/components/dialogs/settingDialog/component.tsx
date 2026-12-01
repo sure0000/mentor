@@ -1,7 +1,7 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import "./settingDialog.css";
 import { useAppStore } from "../../../store/useAppStore";
-import { Trans } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import GeneralSetting from "../../../containers/settings/generalSetting";
 import SyncSetting from "../../../containers/settings/syncSetting";
 import PluginSetting from "../../../containers/settings/pluginSetting";
@@ -13,7 +13,86 @@ import AISetting from "../../../containers/settings/aiSetting";
 import DictSetting from "../../../containers/settings/dictSetting";
 import ShortcutSetting from "../../../containers/settings/shortcutSetting";
 import { isElectron } from "react-device-detect";
+
+interface SettingsSectionProps {
+  title: string;
+  children: ReactNode;
+}
+
+const SettingsSection = ({ title, children }: SettingsSectionProps) => {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  return (
+    <details
+      className="settings-section"
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+      <summary>{t(title)}</summary>
+      {open && children}
+    </details>
+  );
+};
+
+const pages = [
+  {
+    mode: "general",
+    title: "General",
+    icon: "icon-setting",
+    content: (
+      <>
+        <GeneralSetting />
+        <SettingsSection title="Reading">
+          <ReadingSetting />
+        </SettingsSection>
+        <SettingsSection title="Appearance">
+          <AppearanceSetting />
+        </SettingsSection>
+        <SettingsSection title="Shortcuts">
+          <ShortcutSetting />
+        </SettingsSection>
+        <SettingsSection title="Data">
+          <DataSetting />
+        </SettingsSection>
+      </>
+    ),
+  },
+  {
+    mode: "sync",
+    title: "Account and sync",
+    icon: "icon-sync",
+    content: <SyncSetting />,
+  },
+  {
+    mode: "ai",
+    title: "AI service",
+    icon: "icon-ai-assist",
+    content: <AISetting />,
+  },
+  {
+    mode: "plugins",
+    title: "Plugins",
+    icon: "icon-plugin",
+    content: (
+      <>
+        {isElectron && (
+          <SettingsSection title="Local dictionary">
+            <DictSetting />
+          </SettingsSection>
+        )}
+        <PluginSetting />
+      </>
+    ),
+  },
+  {
+    mode: "about",
+    title: "About",
+    icon: "icon-detail",
+    content: <AboutSetting />,
+  },
+];
+
 const SettingDialog = () => {
+  const { t } = useTranslation();
   const settingMode = useAppStore((s) => s.manager.settingMode);
   const handleSetting = useAppStore((s) => s.handleSetting);
   const handleFetchPlugins = useAppStore((s) => s.handleFetchPlugins);
@@ -24,7 +103,8 @@ const SettingDialog = () => {
     (s) => s.handleFetchDefaultSyncOption
   );
   const handleSettingMode = useAppStore((s) => s.handleSettingMode);
-  const contentRef = useRef<HTMLDivElement>(null);
+  const currentPage =
+    pages.find((page) => page.mode === settingMode) ?? pages[0];
 
   useEffect(() => {
     handleFetchPlugins();
@@ -32,155 +112,44 @@ const SettingDialog = () => {
     handleFetchDefaultSyncOption();
   }, []);
 
-  useEffect(() => {
-    contentRef.current?.scrollTo(0, 0);
-  }, [settingMode]);
-
-  const renderSidebarItem = (
-    mode: string,
-    iconClass: string,
-    labelKey: string,
-    fontSize: string
-  ) => {
-    const isActive = settingMode === mode;
-    return (
-      <div
-        className={"setting-dialog-sidebar-item" + (isActive ? " active" : "")}
-        onClick={() => {
-          handleSettingMode(mode);
-        }}
-      >
-        <span
-          className={"setting-dialog-sidebar-icon " + iconClass}
-          style={fontSize ? { fontSize } : {}}
-        ></span>
-        <Trans>{labelKey}</Trans>
-      </div>
-    );
-  };
-
-  const getCurrentPageTitle = () => {
-    switch (settingMode) {
-      case "general":
-        return "General";
-      case "reading":
-        return "Reading";
-      case "shortcut":
-        return "Shortcuts";
-      case "appearance":
-        return "Appearance";
-      case "plugins":
-        return "Plugins";
-      case "sync":
-        return "Account and sync";
-      case "about":
-        return "About";
-      case "ai":
-        return "AI service";
-      case "dict":
-        return "Local dictionary";
-      default:
-        return "Setting";
-    }
-  };
-
   return (
-      <div className="setting-dialog-container">
-        {/* Left sidebar */}
-        <div className="setting-dialog-sidebar">
-          <div className="setting-dialog-sidebar-title">
-            <Trans>Setting</Trans>
-          </div>
-
-          {/* First group */}
-          <div className="setting-dialog-sidebar-group">
-            {renderSidebarItem("general", "icon-setting", "General", "")}
-            {renderSidebarItem("data", "icon-database", "Data", "15px")}
-            {renderSidebarItem(
-              "reading",
-              "icon-reading",
-              "Reading",
-              ""
-            )}
-            {renderSidebarItem(
-              "shortcut",
-              "icon-keyboard",
-              "Shortcuts",
-              ""
-            )}
-            {renderSidebarItem(
-              "appearance",
-              "icon-palette",
-              "Appearance",
-              "20px"
-            )}
-
-            {renderSidebarItem("sync", "icon-sync", "Account and sync", "")}
-            {renderSidebarItem("about", "icon-detail", "About", "18px")}
-          </div>
-
-          <hr className="setting-dialog-sidebar-divider" />
-
-          {/* Second group */}
-          <div className="setting-dialog-sidebar-group">
-            {renderSidebarItem("plugins", "icon-plugin", "Plugins", "")}
-            {renderSidebarItem(
-              "ai",
-              "icon-ai-assist",
-              "AI service",
-              "18px"
-            )}
-            {isElectron &&
-              renderSidebarItem(
-                "dict",
-                "icon-dict",
-                "Local dictionary",
-                "18px"
-              )}
-          </div>
-        </div>
-
-        {/* 右侧主内容区 */}
-        <div className="setting-dialog-main">
-          <div className="setting-dialog-main-header">
-            <Trans>{getCurrentPageTitle()}</Trans>
-          </div>
-
-          <div
-            className="setting-close-container"
-            onClick={() => {
-              handleSetting(false);
-              handleSettingMode("general");
-            }}
+    <div className="setting-dialog-container">
+      <nav className="setting-dialog-sidebar" aria-label={t("Setting")}>
+        <div className="setting-dialog-sidebar-title">{t("Setting")}</div>
+        {pages.map((page) => (
+          <button
+            type="button"
+            key={page.mode}
+            className={
+              "setting-dialog-sidebar-item" + (page === currentPage ? " active" : "")
+            }
+            aria-current={page === currentPage ? "page" : undefined}
+            onClick={() => handleSettingMode(page.mode)}
           >
-            <span className="icon-close setting-close"></span>
-          </div>
-
-          <div className="setting-dialog-info" ref={contentRef}>
-            {settingMode === "general" ? (
-              <GeneralSetting />
-            ) : settingMode === "reading" ? (
-              <ReadingSetting />
-            ) : settingMode === "shortcut" ? (
-              <ShortcutSetting />
-            ) : settingMode === "appearance" ? (
-              <AppearanceSetting />
-            ) : settingMode === "sync" ? (
-              <SyncSetting />
-            ) : settingMode === "data" ? (
-              <DataSetting />
-            ) : settingMode === "about" ? (
-              <AboutSetting />
-            ) : settingMode === "ai" ? (
-              <AISetting />
-            ) : settingMode === "dict" ? (
-              <DictSetting />
-            ) : (
-              <PluginSetting />
-            )}
-          </div>
+            <span
+              className={"setting-dialog-sidebar-icon " + page.icon}
+              aria-hidden="true"
+            />
+            {t(page.title)}
+          </button>
+        ))}
+      </nav>
+      <div className="setting-dialog-main">
+        <div className="setting-dialog-main-header">{t(currentPage.title)}</div>
+        <div
+          className="setting-close-container"
+          onClick={() => {
+            handleSetting(false);
+            handleSettingMode("general");
+          }}
+        >
+          <span className="icon-close setting-close"></span>
+        </div>
+        <div className="setting-dialog-info" key={currentPage.mode}>
+          {currentPage.content}
         </div>
       </div>
+    </div>
   );
 };
 

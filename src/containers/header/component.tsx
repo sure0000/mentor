@@ -32,6 +32,9 @@ import {
 } from "../../utils/common";
 import { driveList } from "../../constants/driveList";
 import TokenService from "../../utils/storage/tokenService";
+import { changeLanguage } from "../../i18n";
+import StyleUtil from "../../utils/reader/styleUtil";
+import { applyAppSkin, applyCustomSystemFont } from "../../utils/reader/launchUtil";
 import { syncWantedBooks } from "../../utils/storage/wantToReadSync";
 import { removeUnsupportedSyncSources } from "../../utils/request/thirdparty";
 import { useAppStore } from "../../store/useAppStore";
@@ -238,18 +241,6 @@ const Header = (props: HeaderProps) => {
     return true;
   };
 
-  const getCompareResult = async () => {
-    let localSyncRecords = ConfigService.getAllSyncRecord();
-    let cloudSyncRecords = await ConfigUtil.getCloudConfig("sync");
-    return await SyncHelper.compareAll(
-      localSyncRecords,
-      cloudSyncRecords,
-      ConfigService,
-      TokenService,
-      ConfigUtil
-    );
-  };
-
   const handleSyncStateChange = (isSyncing: boolean) => {
     setIsSync(isSyncing);
   };
@@ -274,8 +265,7 @@ const Header = (props: HeaderProps) => {
         setIsSync(false);
         return false;
       }
-      let compareResult = await getCompareResult();
-      await handleSync(compareResult);
+      await handleSync();
       clearInterval(timerRef.current);
       setIsSync(false);
     } catch (error) {
@@ -333,13 +323,17 @@ const Header = (props: HeaderProps) => {
     }, 1000);
   };
 
-  const handleSync = async (compareResult) => {
+  const handleSync = async () => {
     try {
+      const { localRecords, remoteRecords, SyncConfig } = await ConfigUtil.prepareCloudSync();
+      const compareResult = await SyncHelper.compareAll(
+        localRecords, remoteRecords, ConfigService, TokenService, SyncConfig
+      );
       let tasks = await SyncHelper.startSync(
         compareResult,
         ConfigService,
         DatabaseService,
-        ConfigUtil,
+        SyncConfig,
         BookUtil,
         CoverUtil
       );
@@ -348,6 +342,17 @@ const Header = (props: HeaderProps) => {
         99,
         ConfigService.getItem("defaultSyncOption")
       );
+
+      const changed = new Set(
+        compareResult.readerConfig.update.map((key: string) => key.split(".").pop())
+      );
+      if (changed.has("lang")) {
+        await changeLanguage(ConfigService.getReaderConfig("lang") || "en");
+      }
+      if (changed.has("appSkin")) applyAppSkin();
+      if (changed.has("themeColor")) StyleUtil.applyTheme();
+      if (changed.has("systemFont")) await applyCustomSystemFont();
+      if (changed.has("viewMode")) useAppStore.getState().handleFetchViewMode();
 
       // 「想读」书单不在同步引擎的范围里，单独同步；失败不影响其余数据的同步结果
       try {

@@ -460,7 +460,21 @@ const getSyncUtil = async (config, isUseCache = true) => {
     } else {
       const { SyncUtil } =
         await import("./src/assets/lib/kookit-extra.min.mjs");
-      syncUtilCache[config.service] = new SyncUtil(config.service, config);
+      if (config.service === "icloud" && config.drivePath) {
+        // The engine's iCloud adapter always opens the legacy app container.
+        // Use its folder adapter for the iCloud directory bound at sign-in.
+        const mobileDocs = path.join(os.homedir(), "Library", "Mobile Documents");
+        const allowed = [
+          path.join(mobileDocs, "com~apple~CloudDocs", "Mentor"),
+          path.join(mobileDocs, "iCloud~com~koodoreader~expo", "Documents"),
+        ];
+        if (!allowed.includes(config.drivePath) || !fs.existsSync(config.drivePath)) {
+          throw new Error("iCloud Drive folder is unavailable");
+        }
+        syncUtilCache[config.service] = new SyncUtil("folder", config);
+      } else {
+        syncUtilCache[config.service] = new SyncUtil(config.service, config);
+      }
     }
   }
   return syncUtilCache[config.service];
@@ -1611,12 +1625,22 @@ const createMainWin = () => {
       await import("./src/assets/lib/kookit-extra.min.mjs");
     let { statement, statementType, executeType, dbName, data, storagePath } =
       config;
+    if (statement === "getByKeysStatement") {
+      if (!Array.isArray(data) || !data.every((key) => typeof key === "string")) {
+        throw new TypeError("Expected a list of record keys");
+      }
+      if (data.length === 0) return [];
+    }
     let db = getDBConnection(dbName, storagePath, SqlStatement.sqlStatement);
     let sql = "";
     if (statementType === "string") {
       sql = SqlStatement.sqlStatement[statement][dbName];
     } else if (statementType === "function") {
       sql = SqlStatement.sqlStatement[statement][dbName](data);
+      if (statement === "getByKeysStatement") {
+        // The query binds the keys once for IN and again for ORDER BY CASE.
+        data = [...data, ...data];
+      }
     }
     const row = db.prepare(sql);
     let result;

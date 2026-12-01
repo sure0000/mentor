@@ -1,9 +1,9 @@
 .setting-dialog-container {
-  width: 760px;
-  height: 540px;
+  width: min(760px, 100%);
+  height: min(540px, 100%);
   position: absolute;
-  left: calc(50% - 380px);
-  top: calc(50% - 270px);
+  inset: 0;
+  margin: auto;
   overflow: hidden;
   opacity: 1;
   z-index: 20;
@@ -13,8 +13,7 @@
   flex-direction: row;
 }
 .setting-dialog-sidebar {
-  width: 180px;
-  min-width: 180px;
+  width: min(180px, 35%);
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -30,10 +29,11 @@
   padding: 0 18px 16px 18px;
   letter-spacing: 0.5px;
 }
-.setting-dialog-sidebar-group {
-  margin-bottom: 0px;
-}
 .setting-dialog-sidebar-item {
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  color: inherit;
   display: flex;
   align-items: center;
   gap: 9px;
@@ -63,10 +63,18 @@
   text-align: center;
   flex-shrink: 0;
 }
-.setting-dialog-sidebar-divider {
-  height: 1px;
-  margin: 4px 18px;
-  opacity: 0.15;
+.settings-section > summary {
+  margin: 0 20px;
+  padding: 12px 5px;
+  border-bottom: 1px solid var(--divider);
+  cursor: pointer;
+  font-size: 15px;
+  font-weight: 600;
+}
+.settings-section > summary:focus-visible,
+.setting-dialog-sidebar-item:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
 }
 .setting-dialog-main {
   flex: 1;

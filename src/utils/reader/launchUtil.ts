@@ -51,7 +51,7 @@ const applyWereadLayoutDefaults = () => {
   if (ConfigService.getItem("isWereadLayoutApplied") === "yes") return;
   Object.entries(WEREAD_LAYOUT_DEFAULTS).forEach(([key, value]) => {
     if (!ConfigService.getReaderConfig(key)) {
-      ConfigService.setReaderConfig(key, value);
+      ConfigService.setReaderConfig(key, value, false);
     }
   });
   ConfigService.setItem("isWereadLayoutApplied", "yes");
@@ -86,13 +86,13 @@ export const initTheme = () => {
     isElectron ? osName + " " + osVersion : browserName + " " + browserVersion
   );
   if (!ConfigService.getReaderConfig("appSkin")) {
-    ConfigService.setReaderConfig("appSkin", "system");
+    ConfigService.setReaderConfig("appSkin", "system", false);
     //new user don't need to upgrade
     ConfigService.setItem("isUpgradedConfig", "yes");
     ConfigService.setItem("isUpgradedStorage", "yes");
     // 新用户默认使用宋体阅读，与微信读书一致
     if (!ConfigService.getReaderConfig("fontFamily")) {
-      ConfigService.setReaderConfig("fontFamily", SERIF_FONT_STACK);
+      ConfigService.setReaderConfig("fontFamily", SERIF_FONT_STACK, false);
     }
   }
   migrateLegacyThemeColors();
@@ -102,15 +102,18 @@ export const initTheme = () => {
   if (ConfigService.getReaderConfig("animation") === "mimical") {
     ConfigService.setReaderConfig("animation", "sliding");
   }
+  applyAppSkin();
+  style.href = "./assets/styles/theme.css";
+  document.head.appendChild(style);
+};
+export const applyAppSkin = () => {
   syncNativeThemeSource(ConfigService.getReaderConfig("appSkin"));
 
   const isNightSkin =
     ConfigService.getReaderConfig("appSkin") === "night" ||
     (ConfigService.getReaderConfig("appSkin") === "system" &&
       ConfigService.getReaderConfig("isOSNight") === "yes");
-  style.href = "./assets/styles/theme.css";
   document.documentElement.dataset.theme = isNightSkin ? "dark" : "light";
-  document.head.appendChild(style);
 };
 export const initSystemFont = async () => {
   await applyCustomSystemFont();

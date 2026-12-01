@@ -11,11 +11,16 @@ import { getStorageLocation } from "../common";
 import { getCloudConfig } from "./common";
 import Note from "../../models/Note";
 import { WANTED_BOOKS_KEY, WANTED_SYNC_KEY } from "../storage/wantToRead";
+import {
+  cloudPreferenceConfig,
+  getLocalPreferences,
+  preferenceSyncRecords,
+} from "../storage/readerPreferences";
 
 class ConfigUtil {
   public static syncData: any = {};
   public static updateData: any = {};
-  static async downloadConfig(type: string) {
+  static async downloadConfig(type: string, required = false) {
     if (isElectron) {
       const ipcRenderer = window.electronAPI;
       let service = ConfigService.getItem("defaultSyncOption");
@@ -31,11 +36,13 @@ class ConfigUtil {
         storagePath: getStorageLocation(),
       });
       if (!result) {
+        if (required) throw new Error("Could not download the cloud configuration");
         console.error("no config file");
         return "{}";
       }
       let fs = window.electronAPI.fs;
       if (!fs.existsSync(getStorageLocation() + "/config/" + type + ".json")) {
+        if (required) throw new Error("Downloaded configuration is missing");
         return "{}";
       }
       let configStr = fs.readFileSync(
@@ -50,6 +57,7 @@ class ConfigUtil {
         "config"
       );
       if (!jsonBuffer) {
+        if (required) throw new Error("Could not download the cloud configuration");
         return "{}";
       }
       let jsonStr = new TextDecoder().decode(jsonBuffer);
@@ -59,7 +67,7 @@ class ConfigUtil {
   static async uploadConfig(type: string) {
     let config = {};
     if (type === "sync") {
-      config = ConfigService.getAllSyncRecord();
+      config = preferenceSyncRecords(getLocalPreferences(), ConfigService.getAllSyncRecord());
     } else {
       let configList = CommonTool.configList;
       for (let i = 0; i < configList.length; i++) {
@@ -68,6 +76,7 @@ class ConfigUtil {
           config[item] = ConfigService.getItem(item);
         }
       }
+      Object.assign(config, cloudPreferenceConfig(getLocalPreferences()));
     }
     await this.uploadConfigText(type, JSON.stringify(config));
   }
@@ -89,19 +98,21 @@ class ConfigUtil {
         text
       );
 
-      await ipcRenderer.invoke("cloud-upload", {
+      const uploaded = await ipcRenderer.invoke("cloud-upload", {
         ...tokenConfig,
         fileName: type + ".json",
         service: service,
         type: "config",
         storagePath: getStorageLocation(),
       });
+      if (uploaded === false) throw new Error("Cloud configuration upload failed");
     } else {
       let syncUtil = await SyncService.getSyncUtil();
       let configBlob = new Blob([text], {
         type: "application/json",
       });
-      await syncUtil.uploadFile(type + ".json", "config", configBlob);
+      const uploaded = await syncUtil.uploadFile(type + ".json", "config", configBlob);
+      if (uploaded === false) throw new Error("Cloud configuration upload failed");
     }
   }
   /** 旧 Koodo Sync 遗留调用点的兼容空实现（服务已移除） */
@@ -109,9 +120,31 @@ class ConfigUtil {
     this.syncData = {};
     this.updateData = {};
   }
-  static async getCloudConfig(type: string) {
-    let configStr = (await ConfigUtil.downloadConfig(type)) || "{}";
-    return JSON.parse(configStr);
+  static async getCloudConfig(type: string, required = false) {
+    const text = await this.downloadConfig(type, required);
+    if (required && !text) throw new Error("Empty cloud configuration");
+    return JSON.parse(text || "{}");
+  }
+
+  static async prepareCloudSync() {
+    const manifest = await this.getCloudConfig("sync");
+    // Once a manifest exists, a failed config download must abort the sync.
+    // Otherwise the local defaults could replace the cloud copy.
+    const cloud = Object.keys(manifest).length
+      ? await this.getCloudConfig("config", true)
+      : {};
+    const remoteRecords = preferenceSyncRecords(cloud, manifest);
+    const localRecords = preferenceSyncRecords(
+      getLocalPreferences(), ConfigService.getAllSyncRecord(), remoteRecords
+    );
+    const payload = { ...cloud, ...cloudPreferenceConfig(cloud) };
+    // The engine must apply the same snapshot whose timestamps we compared.
+    class SyncConfig extends ConfigUtil {
+      static async getCloudConfig(type: string) {
+        return type === "config" ? payload : super.getCloudConfig(type);
+      }
+    }
+    return { localRecords, remoteRecords, SyncConfig };
   }
 
   static async getCloudDatabase(database: string) {
