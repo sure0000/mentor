@@ -105,6 +105,7 @@ const Reader = () => {
   const isCompanionOpen = useAppStore((s) => s.reader.isCompanionOpen);
   const isSettingLocked = useAppStore((s) => s.reader.isSettingLocked);
   const isDockedRight = useAppStore((s) => s.reader.isDockedRight);
+  const companionInset = useAppStore((s) => s.reader.companionInset);
   const isSettingOpen = useAppStore((s) => s.manager.isSettingOpen);
   const isOpenMenu = useAppStore((s) => s.viewArea.isOpenMenu);
   const menuMode = useAppStore((s) => s.viewArea.menuMode);
@@ -151,6 +152,7 @@ const Reader = () => {
     isAnnotationOpen,
     isSettingLocked,
     isDockedRight,
+    companionInset,
     isSettingOpen,
     handleFetchBooks,
     handleReadingBook,
@@ -366,7 +368,8 @@ const Reader = () => {
       document.documentElement.clientWidth || window.innerWidth;
     const reservedRight = getRightPanelInset(
       propsRef.current.isSettingLocked,
-      propsRef.current.isDockedRight
+      propsRef.current.isDockedRight,
+      propsRef.current.companionInset
     );
     const dialogWidth = dialog.offsetWidth;
     if (!dialogWidth) return;
@@ -497,7 +500,8 @@ const Reader = () => {
       window.innerWidth -
       getRightPanelInset(
         propsRef.current.isSettingLocked,
-        propsRef.current.isDockedRight
+        propsRef.current.isDockedRight,
+        propsRef.current.companionInset
       );
     return pageX <= railRight && pageX >= railRight - SIDE_RAIL_EDGE_DISTANCE;
   };

@@ -65,6 +65,7 @@ const ReaderTopToolbar = (props: ReaderTopToolbarProps) => {
   const handleBackgroundColor = useAppStore((s) => s.handleBackgroundColor);
   const isSettingLocked = useAppStore((s) => s.reader.isSettingLocked);
   const isDockedRight = useAppStore((s) => s.reader.isDockedRight);
+  const companionInset = useAppStore((s) => s.reader.companionInset);
   const isNavLocked = useAppStore((s) => s.reader.isNavLocked);
   const isAnnotationOpen = useAppStore((s) => s.reader.isAnnotationOpen);
   const handleStudyLangDialog = useAppStore((s) => s.handleStudyLangDialog);
@@ -249,6 +250,7 @@ const ReaderTopToolbar = (props: ReaderTopToolbarProps) => {
       window.setTimeout(hover.onMouseLeave, 1500);
     };
   const isTextBook = !!currentBook && !isReadingRawPDF(currentBook);
+  const isNightTheme = isNightReaderBg(readerBackgroundColor);
   const moreItems: {
     key: string;
     icon: string;
@@ -307,6 +309,23 @@ const ReaderTopToolbar = (props: ReaderTopToolbarProps) => {
           },
         ]
       : []),
+    ...(isTextBook
+      ? [
+          {
+            key: "night",
+            icon: isNightTheme ? "icon-day" : "icon-night",
+            label: isNightTheme ? "Light mode" : "Night mode",
+            onClick: () => handleToggleNightTheme(),
+          },
+        ]
+      : []),
+    // 朗读用得少，从侧边工具栏收进「更多」
+    {
+      key: "speech",
+      icon: "icon-earphone-line",
+      label: "Text to speech",
+      onClick: openDialog(handleSpeechDialog, ".speech-dialog-container"),
+    },
     {
       key: "fullscreen",
       icon: isFullscreen ? "icon-fullscreen-exit" : "icon-fullscreen-line",
@@ -316,7 +335,6 @@ const ReaderTopToolbar = (props: ReaderTopToolbarProps) => {
   ];
 
   const isPaper = isPaperLayout(readerMode, currentBook, isFitPage);
-  const isNightTheme = isNightReaderBg(readerBackgroundColor);
   // 微信读书式日间 / 夜间一键切换
   const handleToggleNightTheme = () => {
     const backgroundColor = isNightTheme ? DAY_BG : NIGHT_BG;
@@ -454,7 +472,7 @@ const ReaderTopToolbar = (props: ReaderTopToolbarProps) => {
           style={{
             ...DRAG_REGION_STYLE,
             left: isNavLocked ? 300 : 0,
-            right: getRightPanelInset(isSettingLocked, isDockedRight),
+            right: getRightPanelInset(isSettingLocked, isDockedRight, companionInset),
             color: ConfigService.getReaderConfig("textColor") || "",
           }}
         >
@@ -471,13 +489,35 @@ const ReaderTopToolbar = (props: ReaderTopToolbarProps) => {
         onMouseLeave={props.hideSideRail}
         style={{
           right:
-            (isSettingLocked || isDockedRight
-              ? getRightPanelInset(isSettingLocked, isDockedRight)
+            (isSettingLocked || isDockedRight || companionInset > 0
+              ? getRightPanelInset(isSettingLocked, isDockedRight, companionInset)
               : 0) + 20,
           color: ConfigService.getReaderConfig("textColor") || "",
           ["--rail-bg" as string]: readerBackgroundColor,
         }}
       >
+        {/* 伴读是阅读器的核心功能，放在工具栏最上面并用品牌色突出 */}
+        {isElectron && (
+          <div
+            className={
+              "reader-setting-icon-container reader-rail-companion" +
+              (isCompanionOpen ? " is-on" : "")
+            }
+            aria-label={t("Reading Companion")}
+            data-tooltip-id="my-tooltip"
+            data-tooltip-content={t("Reading Companion")}
+            data-tooltip-place="left"
+            onClick={() => {
+              handlePdfTranslationPanel(false);
+              handleCompanionPanel(!isCompanionOpen);
+            }}
+          >
+            <span
+              className={`icon-companion reader-setting-icon`}
+              style={{ fontSize: 19 }}
+            ></span>
+          </div>
+        )}
         <div
           className="reader-setting-icon-container"
           aria-label={t("Content")}
@@ -519,37 +559,6 @@ const ReaderTopToolbar = (props: ReaderTopToolbarProps) => {
             style={{ fontSize: 18 }}
           ></span>
         </div>
-        {isTextBook && (
-          <div
-            className="reader-setting-icon-container"
-            aria-label={t(isNightTheme ? "Light mode" : "Night mode")}
-            data-tooltip-id="my-tooltip"
-            data-tooltip-content={t(isNightTheme ? "Light mode" : "Night mode")}
-            data-tooltip-place="left"
-            onClick={handleToggleNightTheme}
-          >
-            <span
-              className={
-                (isNightTheme ? "icon-day" : "icon-night") +
-                " reader-setting-icon"
-              }
-              style={{ fontSize: 18 }}
-            ></span>
-          </div>
-        )}
-        <div
-          className="reader-setting-icon-container"
-          {...props.handleDialogButtonHover(
-            handleSpeechDialog,
-            ".speech-dialog-container"
-          )}
-        >
-          <span
-            className={`icon-earphone-line reader-setting-icon`}
-            style={{ fontSize: 19 }}
-          ></span>
-        </div>
-
         <div
           className="reader-setting-icon-container"
           aria-label={t("Reading Assistant")}
@@ -568,24 +577,6 @@ const ReaderTopToolbar = (props: ReaderTopToolbarProps) => {
             style={{ fontSize: 19 }}
           ></span>
         </div>
-        {isElectron && (
-          <div
-            className="reader-setting-icon-container"
-            aria-label={t("Reading Companion")}
-            data-tooltip-id="my-tooltip"
-            data-tooltip-content={t("Reading Companion")}
-            data-tooltip-place="left"
-            onClick={() => {
-              handlePdfTranslationPanel(false);
-              handleCompanionPanel(!isCompanionOpen);
-            }}
-          >
-            <span
-              className={`icon-companion reader-setting-icon`}
-              style={{ fontSize: 19 }}
-            ></span>
-          </div>
-        )}
         <div
           ref={moreRef}
           className="reader-setting-icon-container reader-more-container"
@@ -628,8 +619,8 @@ const ReaderTopToolbar = (props: ReaderTopToolbarProps) => {
             position: "absolute",
             top: 0,
             right:
-              isSettingLocked || isDockedRight
-                ? getRightPanelInset(isSettingLocked, isDockedRight)
+              isSettingLocked || isDockedRight || companionInset > 0
+                ? getRightPanelInset(isSettingLocked, isDockedRight, companionInset)
                 : 15,
             zIndex: 14,
             display: "flex",

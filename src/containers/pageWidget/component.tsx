@@ -105,6 +105,7 @@ const PageWidget = () => {
   const isNavLocked = useAppStore((s) => s.reader.isNavLocked);
   const isSettingLocked = useAppStore((s) => s.reader.isSettingLocked);
   const isDockedRight = useAppStore((s) => s.reader.isDockedRight);
+  const companionInset = useAppStore((s) => s.reader.companionInset);
   const backgroundColor = useAppStore((s) => s.reader.backgroundColor);
   const isFitPage = useAppStore((s) => s.reader.isFitPage);
   const isHideFooter = useAppStore((s) => s.reader.isHideFooter);
@@ -398,10 +399,10 @@ const PageWidget = () => {
             : "",
           width: `calc(100% - ${
             (isNavLocked ? 300 : 0) +
-            getRightPanelInset(isSettingLocked, isDockedRight)
+            getRightPanelInset(isSettingLocked, isDockedRight, companionInset)
           }px)`,
           left: !isNavLocked ? "0" : "300px",
-          right: getRightPanelInset(isSettingLocked, isDockedRight) + "px",
+          right: getRightPanelInset(isSettingLocked, isDockedRight, companionInset) + "px",
           // 纸张栏模式下由 viewer 的 reader-desk / reader-paper 负责底色
           backgroundColor: isPaperLayout(readerMode, currentBook, isFitPage)
             ? "transparent"

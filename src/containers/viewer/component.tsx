@@ -118,6 +118,7 @@ const Viewer = (props: ViewerProps) => {
   const isNavLocked = useAppStore((s) => s.reader.isNavLocked);
   const isSettingLocked = useAppStore((s) => s.reader.isSettingLocked);
   const isDockedRight = useAppStore((s) => s.reader.isDockedRight);
+  const companionInset = useAppStore((s) => s.reader.companionInset);
   const isOpenMenu = useAppStore((s) => s.viewArea.isOpenMenu);
   const readerMode = useAppStore((s) => s.reader.readerMode);
   const menuMode = useAppStore((s) => s.viewArea.menuMode);
@@ -153,6 +154,7 @@ const Viewer = (props: ViewerProps) => {
     isNavLocked,
     isSettingLocked,
     isDockedRight,
+    companionInset,
     isOpenMenu,
     readerMode,
     menuMode,
@@ -300,6 +302,7 @@ const Viewer = (props: ViewerProps) => {
     isSettingLocked,
     isFitPage,
     isDockedRight,
+    companionInset,
   });
 
   const handleHighlight = async (rendition: any) => {
@@ -650,7 +653,8 @@ const Viewer = (props: ViewerProps) => {
         const leftInset = props.isNavLocked ? 300 : 0;
         const rightInset = getRightPanelInset(
           props.isSettingLocked,
-          props.isDockedRight
+          props.isDockedRight,
+          props.companionInset
         );
         const left = parseFloat(overlay.style.left);
         const right = left + parseFloat(overlay.style.width);
@@ -678,7 +682,8 @@ const Viewer = (props: ViewerProps) => {
           propsRef.current.isNavLocked,
           getRightPanelInset(
             propsRef.current.isSettingLocked,
-            propsRef.current.isDockedRight
+            propsRef.current.isDockedRight,
+            propsRef.current.companionInset
           ),
           propsRef.current.isFitPage
         )
@@ -1009,7 +1014,8 @@ const Viewer = (props: ViewerProps) => {
         propsRef.current.isNavLocked,
         getRightPanelInset(
           propsRef.current.isSettingLocked,
-          propsRef.current.isDockedRight
+          propsRef.current.isDockedRight,
+          propsRef.current.companionInset
         ),
         propsRef.current.isFitPage
       )
@@ -1030,7 +1036,8 @@ const Viewer = (props: ViewerProps) => {
             propsRef.current.isNavLocked,
             getRightPanelInset(
               propsRef.current.isSettingLocked,
-              propsRef.current.isDockedRight
+              propsRef.current.isDockedRight,
+              propsRef.current.companionInset
             ),
             propsRef.current.isFitPage
           )
@@ -1089,6 +1096,7 @@ const Viewer = (props: ViewerProps) => {
       isSettingLocked,
       isFitPage,
       isDockedRight,
+      companionInset,
     };
     const prevProps = prevWidthPropsRef.current;
     prevWidthPropsRef.current = nextProps;
@@ -1096,7 +1104,8 @@ const Viewer = (props: ViewerProps) => {
     const isPanelChange =
       isDockedChange ||
       nextProps.isNavLocked !== prevProps.isNavLocked ||
-      nextProps.isSettingLocked !== prevProps.isSettingLocked;
+      nextProps.isSettingLocked !== prevProps.isSettingLocked ||
+      nextProps.companionInset !== prevProps.companionInset;
     const isOnlyPanelChange =
       isPanelChange &&
       nextProps.margin === prevProps.margin &&
@@ -1136,7 +1145,8 @@ const Viewer = (props: ViewerProps) => {
           nextProps.isNavLocked,
           getRightPanelInset(
             nextProps.isSettingLocked,
-            nextProps.isDockedRight
+            nextProps.isDockedRight,
+            nextProps.companionInset
           ),
           nextProps.isFitPage
         )
@@ -1225,7 +1235,7 @@ const Viewer = (props: ViewerProps) => {
             className="reader-desk"
             style={{
               left: isNavLocked ? 300 : 0,
-              right: getRightPanelInset(isSettingLocked, isDockedRight),
+              right: getRightPanelInset(isSettingLocked, isDockedRight, companionInset),
               // 微信读书：日间为浅灰桌面衬白纸，夜间桌面比纸张更深
               backgroundColor: isNightReaderBg(backgroundColor)
                 ? `color-mix(in srgb, ${backgroundColor} 55%, #000)`

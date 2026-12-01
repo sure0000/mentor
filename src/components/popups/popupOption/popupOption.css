@@ -31,6 +31,8 @@
 .browser-option,
 .dict-option,
 .wikipedia-option,
+.companion-option,
+.more-option,
 .copy-option {
   min-width: 0;
   padding: 8px 2px 6px;
@@ -59,6 +61,8 @@
 .browser-option:hover,
 .dict-option:hover,
 .wikipedia-option:hover,
+.companion-option:hover,
+.more-option:hover,
 .copy-option:hover {
   border-radius: 5px;
 }
@@ -75,6 +79,9 @@
 .bing-icon,
 .copy-icon,
 .wikipedia-icon,
+.relate-icon,
+.further-icon,
+.more-icon,
 .highlight-icon {
   line-height: 1 !important;
   font-size: 20px;
@@ -126,33 +133,25 @@
 .bing-icon {
   color: rgb(252, 204, 136);
 }
-/* AI 伴读：划线后直接在书页旁使用伴读功能 */
-.menu-companion-row {
+.more-icon {
+  opacity: 0.6;
+}
+/* 伴读组：与常用操作同样的图标 + 文字，单独一行并用分隔线隔开 */
+.menu-companion-group {
   grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 4px;
-  padding: 6px 4px 0;
-  border-top: 1px solid var(--divider);
-  font-size: 12px;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 2px;
+  padding: 0 0 6px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--divider);
 }
-.menu-companion-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-right: auto;
-  opacity: 0.7;
-  white-space: nowrap;
+.companion-option .menu-option-label {
+  color: var(--brand);
+  opacity: 0.9;
 }
-.menu-companion-action {
-  padding: 2px 8px;
-  border-radius: 10px;
-  background: var(--hover-bg);
-  cursor: pointer;
-  white-space: nowrap;
-}
-.menu-companion-action:hover {
-  background: var(--brand-soft);
+.companion-option .explain-icon,
+.companion-option .relate-icon,
+.companion-option .further-icon {
   color: var(--brand);
 }

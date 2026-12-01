@@ -152,6 +152,11 @@ const ICON_MAP = {
   "zoom-out": "zoom-out",
 };
 
+// 品牌图标：不来自 Lucide，直接内联 SVG。伴读沿用 Mentor 标志（书本 + 星芒）
+const CUSTOM_ICONS = {
+  companion: `<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='${STROKE_WIDTH}' stroke-linecap='round' stroke-linejoin='round'><path d='M12 1.2c.55 1.6 1.1 2.2 2.8 2.8-1.7.6-2.25 1.2-2.8 2.8-.55-1.6-1.1-2.2-2.8-2.8 1.7-.6 2.25-1.2 2.8-2.8z' fill='black' stroke='none'/><g transform='translate(2.64 5.12) scale(0.78)' stroke-width='${(parseFloat(STROKE_WIDTH) / 0.78).toFixed(3)}'><path d='M12 7v14'/><path d='M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z'/></g></svg>`,
+};
+
 const iconsDir = process.argv[2];
 if (!iconsDir) {
   console.error("usage: node scripts/generate-icons.mjs <lucide-static>/icons");
@@ -176,7 +181,9 @@ const toDataUri = (svg) => {
 };
 
 const rules = Object.entries(ICON_MAP).map(([cls, name]) => {
-  const svg = fs.readFileSync(path.join(iconsDir, `${name}.svg`), "utf8");
+  const svg =
+    CUSTOM_ICONS[cls] ??
+    fs.readFileSync(path.join(iconsDir, `${name}.svg`), "utf8");
   const uri = toDataUri(svg);
   return `.icon-${cls}:before {\n  -webkit-mask-image: ${uri};\n  mask-image: ${uri};\n}`;
 });

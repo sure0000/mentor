@@ -83,3 +83,23 @@
 .ai-overview-context {
   margin-top: 6px;
 }
+/* 伴读面板拖宽后：章节地图改为多列卡片，主线限制行宽，避免一行过长 */
+@container companion (min-width: 560px) {
+  .ai-overview-mainline {
+    max-width: 46em;
+  }
+  .ai-overview-chapters {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 10px;
+  }
+  .ai-overview-chapter {
+    margin-bottom: 0;
+    padding: 10px 12px;
+    border-radius: var(--radius-md, 8px);
+    background: var(--hover-bg);
+  }
+  .ai-overview-chapter-head {
+    flex-wrap: wrap;
+  }
+}

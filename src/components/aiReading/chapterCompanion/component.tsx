@@ -13,15 +13,12 @@ import {
   COMPANION_ACTIONS,
   ChapterMarks,
   CompanionAction,
-  PARA_ROLES,
   annotationKey,
   countByKind,
-  countRoles,
   hasDeepReadingData,
 } from "../../../utils/aiReading/readingMarks";
 import {
   cancelChapterTask,
-  chapterParagraphs,
   getChapterTask,
   loadChapterMarks,
   runCompanionAction,
@@ -43,7 +40,7 @@ import ChapterReflectionCard from "../chapterReflection";
 import ChapterPeers from "../chapterPeers";
 import ArgumentTreeView from "../argumentTree";
 import AuthorActions from "../authorCard/AuthorActions";
-import { ACTION_LABEL_KEYS, KIND_LABEL_KEYS, ROLE_LABEL_KEYS } from "../readingCompanion/labels";
+import { ACTION_LABEL_KEYS, KIND_LABEL_KEYS } from "../readingCompanion/labels";
 import { requestExplain } from "../../../utils/aiReading/guideNav";
 import "../bookGuide/bookGuide.css";
 import "../chapterPoints/chapterPoints.css";
@@ -98,12 +95,13 @@ const ChapterCompanion = ({ index, chapter, focus }: ChapterCompanionProps) => {
   const [error, setError] = useState("");
   const [openKey, setOpenKey] = useState<string>("");
   const [openAction, setOpenAction] = useState<CompanionAction | "">("");
+  // 折叠区的展开状态在换章（组件按 docIndex 重建）时重置
+  const [openFolds, setOpenFolds] = useState<Set<string>>(new Set());
   const [streaming, setStreaming] = useState<{ key: string; action: CompanionAction; text: string } | null>(null);
   const task = useRef<RunningTask | null>(null);
   // 进一步功能的请求序号：只让最新一次请求更新界面
   const actionRun = useRef(0);
   const mounted = useRef(true);
-  const paragraphs = chapterParagraphs(chapter);
   // 书籍档案生成完成后重读读前内容
   const [profileVersion, setProfileVersion] = useState(0);
   useEffect(
@@ -339,41 +337,54 @@ const ChapterCompanion = ({ index, chapter, focus }: ChapterCompanionProps) => {
     }
   };
 
-  const stage = (n: number, title: string, desc: string, body: React.ReactNode) => (
-    <div className="ai-rc-stage">
-      <div className="ai-rc-stage-head">
-        <span className="ai-rc-stage-num">{n}</span>
-        <span className="ai-rc-stage-title">{title}</span>
+  /** 次要内容默认折叠，只露一行标题；面板首屏只留本章重点与标注 */
+  const fold = (key: string, title: string, count: number | null, body: React.ReactNode) => {
+    const isOpen = openFolds.has(key);
+    return (
+      <div className="ai-rc-fold">
+        <div
+          className="ai-rc-fold-head"
+          onClick={() => {
+            const next = new Set(openFolds);
+            if (isOpen) next.delete(key);
+            else next.add(key);
+            setOpenFolds(next);
+          }}
+        >
+          <span className="ai-rc-fold-arrow">{isOpen ? "▾" : "▸"}</span>
+          <span className="ai-rc-fold-title">{title}</span>
+          {count !== null && count > 0 && <span className="ai-rc-fold-count">{count}</span>}
+        </div>
+        {isOpen && <div className="ai-rc-fold-body">{body}</div>}
       </div>
-      <div className="ai-rc-stage-desc">{desc}</div>
-      {body}
+    );
+  };
+
+  // 本章重点：一句话说清这章讲什么、要不要细读
+  const headline = marks?.overview || preview?.question || "";
+  const focusCard = (headline || preview?.advice) && (
+    <div className="ai-rc-focus">
+      <div className="ai-rc-focus-label">
+        {marks?.overview ? t("Core argument of this chapter") : t("This chapter answers")}
+        {preview?.advice && (
+          <span className={"ai-overview-badge ai-overview-badge-" + preview.advice}>
+            {preview.advice === "core" ? t("Core") : t("Skimmable")}
+          </span>
+        )}
+      </div>
+      {headline && <div className="ai-rc-focus-text">{headline}</div>}
+      {preview?.adviceReason && <div className="ai-guide-hint">{preview.adviceReason}</div>}
     </div>
   );
 
-  const hasPreview = !!preview || !!marks?.overview || (!!marks && hasDeepReadingData(marks));
-  const beforeReading = (
+  const prepCount = preview
+    ? preview.prerequisites.length +
+      preview.questions.length +
+      preview.hardSpots.length +
+      preview.peerDifficulties.length
+    : 0;
+  const prep = (
     <>
-      {preview?.advice && (
-        <div className="ai-points-section">
-          <span className={"ai-overview-badge ai-overview-badge-" + preview.advice}>
-            {preview.advice === "core" ? t("Core") : t("Skimmable")}
-          </span>{" "}
-          {preview.adviceReason && <span className="ai-guide-hint">{preview.adviceReason}</span>}
-        </div>
-      )}
-      {marks?.overview ? (
-        <div className="ai-points-section">
-          <div className="ai-points-label">{t("Core argument of this chapter")}</div>
-          <div className="ai-points-question">{marks.overview}</div>
-        </div>
-      ) : (
-        preview?.question && (
-          <div className="ai-points-section">
-            <div className="ai-points-label">{t("This chapter answers")}</div>
-            <div className="ai-points-question">{preview.question}</div>
-          </div>
-        )
-      )}
       {preview && preview.prerequisites.length > 0 && (
         <div className="ai-points-section">
           <div className="ai-points-label">{t("Concepts from earlier chapters")}</div>
@@ -421,23 +432,14 @@ const ChapterCompanion = ({ index, chapter, focus }: ChapterCompanionProps) => {
           </ul>
         </div>
       )}
-      {marks &&
-        (hasDeepReadingData(marks) ? (
-          <div className="ai-points-section">
-            <div className="ai-points-label">
-              {t("Argument skeleton")}
-              <span className="ai-rc-counts">
-                {PARA_ROLES.map((r) => (
-                  <span key={r}>
-                    {t(ROLE_LABEL_KEYS[r])} {countRoles(marks.roles)[r]}
-                  </span>
-                ))}
-              </span>
-            </div>
-          </div>
-        ) : (
-          <div className="ai-guide-hint ai-rc-upgrade">{t("AI_COMPANION_UPGRADE_HINT")}</div>
-        ))}
+    </>
+  );
+
+  const structure = (
+    <>
+      {marks && !hasDeepReadingData(marks) && (
+        <div className="ai-guide-hint ai-rc-upgrade">{t("AI_COMPANION_UPGRADE_HINT")}</div>
+      )}
       {/* v3 I-B：论证树（原文模式由段落角色组装；知识模式可单独生成） */}
       <ArgumentTreeView
         index={index}
@@ -445,20 +447,17 @@ const ChapterCompanion = ({ index, chapter, focus }: ChapterCompanionProps) => {
         marksVersion={marks?.createdAt || 0}
         onJump={jump}
       />
-      {!hasPreview && <div className="ai-guide-hint">{t("AI_RC_BEFORE_EMPTY")}</div>}
     </>
   );
 
-  const whileReading = (
+  const main = (
     <>
       {!marks && !isRunning && (
         <div className="ai-rc-generate">
-          <div className="ai-points-empty-meta">
-            {chapter.text.length} {t("characters")} · {paragraphs.length} {t("paragraphs")}
-          </div>
           <div className="ai-points-button" onClick={handleGenerate}>
             {t("Generate reading companion for this chapter")}
           </div>
+          <div className="ai-guide-hint">{t("AI_RC_GENERATE_HINT")}</div>
         </div>
       )}
       {isRunning && (
@@ -476,17 +475,39 @@ const ChapterCompanion = ({ index, chapter, focus }: ChapterCompanionProps) => {
       )}
       {error && !isRunning && <div className="ai-points-error">{error}</div>}
       {marks && !isRunning && (
-        <>
-          <div className="ai-points-section">
-            <div className="ai-points-label">
-              <KindCounts marks={marks} />
-            </div>
-            {marks.annotations.length > 0 ? (
-              marks.annotations.map(renderAnnotation)
-            ) : (
-              <div className="ai-guide-hint">{t("No terms or core ideas marked in this chapter")}</div>
-            )}
+        <div className="ai-points-section">
+          <div className="ai-points-label">
+            <KindCounts marks={marks} />
           </div>
+          {marks.annotations.length > 0 ? (
+            marks.annotations.map(renderAnnotation)
+          ) : (
+            <div className="ai-guide-hint">{t("No terms or core ideas marked in this chapter")}</div>
+          )}
+        </div>
+      )}
+    </>
+  );
+
+  return (
+    <div className="ai-points-container">
+      <div className="ai-points-body">
+        {focusCard}
+        {main}
+        <div className="ai-rc-folds">
+          {prepCount > 0 && fold("prep", t("Before you read"), prepCount, prep)}
+          {fold("structure", t("Argument structure"), null, structure)}
+          {fold(
+            "after",
+            t("After reading"),
+            null,
+            <>
+              <ChapterReflectionCard index={index} chapter={chapter} marks={isRunning ? null : marks} onJump={jump} />
+              <ChapterPeers bookKey={index.bookKey} docIndex={chapter.docIndex} />
+            </>
+          )}
+        </div>
+        {marks && !isRunning && (
           <div className="ai-points-footer">
             <span className="ai-guide-hint">
               {usage(marks)}
@@ -497,24 +518,6 @@ const ChapterCompanion = ({ index, chapter, focus }: ChapterCompanionProps) => {
               {t("Regenerate this chapter")}
             </span>
           </div>
-        </>
-      )}
-    </>
-  );
-
-  return (
-    <div className="ai-points-container">
-      <div className="ai-points-body">
-        {stage(1, t("Before reading"), t("AI_RC_STAGE_BEFORE"), beforeReading)}
-        {stage(2, t("While reading"), t("AI_RC_STAGE_WHILE"), whileReading)}
-        {stage(
-          3,
-          t("After reading"),
-          t("AI_RC_STAGE_AFTER"),
-          <>
-            <ChapterReflectionCard index={index} chapter={chapter} marks={isRunning ? null : marks} onJump={jump} />
-            <ChapterPeers bookKey={index.bookKey} docIndex={chapter.docIndex} />
-          </>
         )}
       </div>
     </div>

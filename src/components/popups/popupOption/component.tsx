@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import "./popupOption.css";
@@ -219,6 +220,7 @@ const PopupOption = (props: PopupOptionProps) => {
     }
   };
 
+  const [isMoreOpen, setIsMoreOpen] = useState(false);
   const isFixedLayout = isFixedLayoutBook(currentBook);
   const options = popupList.filter((item) => {
     if (isFixedLayout && (item.key === "note" || item.key === "highlight")) {
@@ -226,48 +228,91 @@ const PopupOption = (props: PopupOptionProps) => {
     }
     // 依赖全书索引与本地 AI 调用，仅桌面端
     if (item.key === "explain" && !isElectron) return false;
+    // 伴读功能单独成组，不混在常用操作里
+    if (item.key === "explain") return false;
     return true;
   });
+  const primary = options.filter((item) => !item.secondary);
+  const secondary = options.filter((item) => item.secondary);
+  const renderOption = (item: (typeof options)[number]) => (
+    <div
+      key={item.key}
+      className={item.name + "-option"}
+      onClick={() => {
+        handleOptionClick(item.key);
+      }}
+    >
+      <span
+        data-tooltip-id="option-tooltip"
+        data-tooltip-content={t(item.title)}
+      >
+        <span
+          className={`icon-${item.icon} ${item.name}-icon`}
+          style={{ pointerEvents: "none" }}
+        ></span>
+      </span>
+      <span className="menu-option-label">{t(item.title)}</span>
+    </div>
+  );
   return (
     <div className="menu-list">
       <Tooltip id="option-tooltip" style={{ zIndex: 25 }} />
-      {options.map((item) => (
-        <div
-          key={item.key}
-          className={item.name + "-option"}
-          onClick={() => {
-            handleOptionClick(item.key);
-          }}
-        >
-          <span
-            data-tooltip-id="option-tooltip"
-            data-tooltip-content={t(item.title)}
-          >
-            <span
-              className={`icon-${item.icon} ${item.name}-icon`}
-              style={{ pointerEvents: "none" }}
-            ></span>
-          </span>
-          <span className="menu-option-label">{t(item.title)}</span>
-        </div>
-      ))}
+      {/* 伴读组：与其它选项同样的图标 + 文字，归在一起放在最上面。
+          辅助阅读与「没看懂」的前三层重复，已由「没看懂」承担 */}
       {isElectron && (
-        <div className="menu-companion-row">
-          <span className="menu-companion-label">
-            <span className="icon-companion"></span>
-            {t("Reading Companion")}
-          </span>
-          {COMPANION_ACTIONS.map((a) => (
-            <span
-              key={a}
-              className="menu-companion-action"
-              onClick={() => handleCompanion(a)}
+        <div className="menu-companion-group">
+          {[
+            {
+              key: "explain",
+              icon: "explain",
+              title: "I don't get it",
+              onClick: handleExplain,
+            },
+            {
+              key: "relate",
+              icon: "share",
+              title: "Knowledge links",
+              onClick: () => handleCompanion("relate"),
+            },
+            {
+              key: "further",
+              icon: "search-book",
+              title: "Further reading",
+              onClick: () => handleCompanion("further"),
+            },
+          ].map((cell) => (
+            <div
+              key={cell.key}
+              className="companion-option"
+              onClick={cell.onClick}
             >
-              {t(ACTION_LABEL_KEYS[a])}
-            </span>
+              <span
+                data-tooltip-id="option-tooltip"
+                data-tooltip-content={t(cell.title)}
+              >
+                <span
+                  className={`icon-${cell.icon} ${cell.key}-icon`}
+                  style={{ pointerEvents: "none" }}
+                ></span>
+              </span>
+              <span className="menu-option-label">{t(cell.title)}</span>
+            </div>
           ))}
         </div>
       )}
+      {primary.map(renderOption)}
+      {secondary.length > 0 && (
+        <div
+          className="more-option"
+          onClick={() => setIsMoreOpen(!isMoreOpen)}
+        >
+          <span className="icon-more more-icon"></span>
+          <span className="menu-option-label">
+            {t(isMoreOpen ? "Less" : "More")}
+          </span>
+        </div>
+      )}
+      {isMoreOpen && secondary.map(renderOption)}
     </div>
   );
 };

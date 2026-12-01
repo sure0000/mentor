@@ -47,3 +47,9 @@
   padding-top: 6px;
   border-top: 1px dashed var(--divider);
 }
+.ai-author-turn-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 4px;
+  font-size: 12px;
+}

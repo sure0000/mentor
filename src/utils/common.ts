@@ -552,15 +552,20 @@ export const initExternalLinkGuard = () => {
   document.addEventListener("click", handleExternalLinkClick, true);
   document.addEventListener("auxclick", handleExternalLinkClick, true);
 };
-// 右侧侧边栏宽度：设置面板 300px，AI 问书侧边栏 380px
+// 右侧侧边栏宽度：设置面板 300px，AI 问书侧边栏 380px，伴读面板宽度可拖动（companionInset）
 export const SETTING_PANEL_INSET = 300;
 export const DOCKED_PANEL_WIDTH = 380;
 export const getRightPanelInset = (
   isSettingLocked: boolean,
-  isDockedRight: boolean
+  isDockedRight: boolean,
+  companionInset: number = 0
 ) => {
-  if (isDockedRight) return DOCKED_PANEL_WIDTH;
-  return isSettingLocked ? SETTING_PANEL_INSET : 0;
+  const panel = isDockedRight
+    ? DOCKED_PANEL_WIDTH
+    : isSettingLocked
+      ? SETTING_PANEL_INSET
+      : 0;
+  return Math.max(panel, companionInset);
 };
 // 微信读书风格的「居中纸张栏」：仅单页/滚动模式下的可重排书籍启用，
 // 双页、PDF/漫画等固定版式、铺满页宽和合并划词窗口保持原有全宽布局

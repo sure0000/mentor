@@ -134,6 +134,8 @@ const initialReader = {
   isSpeechOpen: false,
   isAnnotationOpen: false,
   isCompanionOpen: false,
+  /** 伴读面板占用的右侧宽度（关闭时为 0），正文据此让位 */
+  companionInset: 0,
   isPdfTranslationOpen: false,
   speechStartText: "",
   isSpeechAutoStart: false,
@@ -219,6 +221,7 @@ export type AppActionName =
   | "handleChangeDirection"
   | "handleCloudSyncFunc"
   | "handleCompanionPanel"
+  | "handleCompanionInset"
   | "handlePdfTranslationPanel"
   | "handleCollectionDetailDialog"
   | "handleCollectionDialog"
@@ -806,6 +809,8 @@ export const useAppStore = create<AppState>()((set, get) => {
       setReader({ isAnnotationOpen }),
     handleCompanionPanel: (isCompanionOpen: boolean) =>
       setReader({ isCompanionOpen }),
+    handleCompanionInset: (companionInset: number) =>
+      setReader({ companionInset }),
     handlePdfTranslationPanel: (isPdfTranslationOpen: boolean) =>
       setReader({ isPdfTranslationOpen }),
     handleSpeechStartText: (speechStartText: string) =>

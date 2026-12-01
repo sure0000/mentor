@@ -323,49 +323,51 @@ const BookOverview = ({ index, onBack, onOpenChapter }: BookOverviewProps) => {
             <div className="ai-points-label">
               {t("Main thread of the book")}
             </div>
-            <div>{guide.mainline}</div>
+            <div className="ai-overview-mainline">{guide.mainline}</div>
           </div>
 
           <div className="ai-points-section">
             <div className="ai-points-label">{t("Chapter map")}</div>
-            {guide.chapters.map((entry) => {
-              const a = effectiveAdvice(entry.docIndex, guide, goals);
-              const c = { ...entry, advice: a.advice, reason: a.reason };
-              return (
-                <div key={c.docIndex} className="ai-overview-chapter">
-                  <div className="ai-overview-chapter-head">
-                    <span
-                      className="ai-overview-chapter-title"
-                      onClick={() => jump(c.docIndex)}
-                      title={t("Jump to this chapter")}
-                    >
-                      {c.title}
-                    </span>
-                    {c.advice && (
+            <div className="ai-overview-chapters">
+              {guide.chapters.map((entry) => {
+                const a = effectiveAdvice(entry.docIndex, guide, goals);
+                const c = { ...entry, advice: a.advice, reason: a.reason };
+                return (
+                  <div key={c.docIndex} className="ai-overview-chapter">
+                    <div className="ai-overview-chapter-head">
                       <span
-                        className={
-                          "ai-overview-badge ai-overview-badge-" + c.advice
-                        }
-                        title={c.reason}
+                        className="ai-overview-chapter-title"
+                        onClick={() => jump(c.docIndex)}
+                        title={t("Jump to this chapter")}
                       >
-                        {c.advice === "core" ? t("Core") : t("Skimmable")}
-                        {a.fromGoal ? " · " + t("for your goal") : ""}
+                        {c.title}
                       </span>
+                      {c.advice && (
+                        <span
+                          className={
+                            "ai-overview-badge ai-overview-badge-" + c.advice
+                          }
+                          title={c.reason}
+                        >
+                          {c.advice === "core" ? t("Core") : t("Skimmable")}
+                          {a.fromGoal ? " · " + t("for your goal") : ""}
+                        </span>
+                      )}
+                      <span
+                        className="ai-guide-link"
+                        onClick={() => onOpenChapter(c.docIndex)}
+                      >
+                        {t("Open chapter companion")}
+                      </span>
+                    </div>
+                    <div className="ai-overview-chapter-summary">{c.summary}</div>
+                    {c.advice && c.reason && (
+                      <div className="ai-guide-hint">{c.reason}</div>
                     )}
-                    <span
-                      className="ai-guide-link"
-                      onClick={() => onOpenChapter(c.docIndex)}
-                    >
-                      {t("Open chapter companion")}
-                    </span>
                   </div>
-                  <div className="ai-overview-chapter-summary">{c.summary}</div>
-                  {c.advice && c.reason && (
-                    <div className="ai-guide-hint">{c.reason}</div>
-                  )}
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
 
           {guide.concepts.length > 0 && (

@@ -22,6 +22,14 @@ import type { Debate } from "../../../utils/aiReading/authorDebate";
 import { AiTaskError, RunningTask } from "../../../utils/aiReading/chapterPointsService";
 import { visibleWhileStreaming } from "../../../utils/aiReading/bookQa";
 import type { ActionResult } from "../../../utils/aiReading/readingMarks";
+import { findSavedAnswer, savedAnswerId } from "../../../utils/aiReading/savedAnswers";
+import {
+  loadSavedAnswers,
+  saveAnswerTurn,
+  updateAnswerTurn,
+} from "../../../utils/aiReading/savedAnswersService";
+import { regenerateSavedTurn } from "../../../utils/aiReading/savedAnswersRegen";
+import { LAYER_LABEL_KEYS } from "../explainPanel/component";
 import QaAnswer from "../qaAnswer";
 import { errorText } from "../chapterCompanion/component";
 import "../chapterPreview/chapterPreview.css";
@@ -118,6 +126,26 @@ const AuthorCard = () => {
     setMode(request.mode);
     const cached = loadDebate(currentBook.key, request.claim);
     setDebate(cached);
+    // 问作者：同一段主张问过的，直接读取保存的回答
+    const saved = findSavedAnswer(
+      loadSavedAnswers(currentBook.key),
+      "author",
+      request.docIndex,
+      request.claim
+    );
+    if (saved) {
+      setAnswers(
+        saved.turns.map((t) => ({
+          question: t.question,
+          result: {
+            content: t.content,
+            sources: t.sources || [],
+            usage: t.usage || "",
+            createdAt: t.createdAt,
+          },
+        }))
+      );
+    }
     if (request.mode === "debate" && !cached) runDebate(request);
   };
 
@@ -155,7 +183,79 @@ const AuthorCard = () => {
         onText: onText(id),
         onRunning: onRunning(id),
       });
-      if (session.current === id) setAnswers((a) => [...a, { question: q, result }]);
+      if (session.current === id) {
+        setAnswers((a) => [...a, { question: q, result }]);
+        // 保存这次问答：重开「问作者」或在书页标记上可重新生成
+        saveAnswerTurn({
+          bookKey: currentBook.key,
+          kind: "author",
+          docIndex: req.docIndex,
+          anchor: req.claim,
+          turn: {
+            question: q,
+            content: result.content,
+            sources: result.sources,
+            usage: result.usage,
+            createdAt: Date.now(),
+          },
+        });
+      }
+    });
+  };
+
+  /** 重新生成某条已保存的问答：与首次问法相同，结果写回原记录 */
+  const regenerateAnswer = (index: number) => {
+    if (!req || busy !== null) return;
+    const turn = answers[index];
+    if (!turn) return;
+    track(index, async (id) => {
+      const chapterText = await (htmlBook?.rendition
+        ? htmlBook.rendition.chapterText()
+        : Promise.resolve("")) as string;
+      const entryId = savedAnswerId("author", req.docIndex, req.claim);
+      const saved = findSavedAnswer(
+        loadSavedAnswers(currentBook.key),
+        "author",
+        req.docIndex,
+        req.claim
+      );
+      const turnIndex = saved
+        ? saved.turns.findIndex((t) => t.question === turn.question)
+        : -1;
+      const next = await regenerateSavedTurn({
+        book: currentBook,
+        entry: {
+          id: entryId,
+          kind: "author",
+          docIndex: req.docIndex,
+          anchor: req.claim,
+          turns: saved?.turns || [],
+          createdAt: 0,
+          updatedAt: 0,
+        },
+        turnIndex: Math.max(turnIndex, 0),
+        fallbackChapterText: chapterText || "",
+        layerTitle: (l) => t(LAYER_LABEL_KEYS[l]),
+        onText: onText(id),
+        onRunning: onRunning(id),
+      });
+      if (session.current !== id) return;
+      setAnswers((list) =>
+        list.map((a, i) =>
+          i === index
+            ? { question: a.question, result: { content: next.content, sources: next.sources || [], usage: next.usage || "", createdAt: next.createdAt } }
+            : a
+        )
+      );
+      if (saved && turnIndex >= 0) {
+        updateAnswerTurn({
+          bookKey: currentBook.key,
+          id: entryId,
+          docIndex: req.docIndex,
+          turnIndex,
+          turn: next,
+        });
+      }
     });
   };
 
@@ -193,8 +293,19 @@ const AuthorCard = () => {
       {answers.map((a, i) => (
         <div key={i} className="ai-author-turn">
           <div className="ai-author-question">{a.question}</div>
-          <QaAnswer content={a.result.content} sources={a.result.sources} />
-          {simulated}
+          {busy === i ? (
+            streamingView
+          ) : (
+            <>
+              <QaAnswer content={a.result.content} sources={a.result.sources} />
+              {simulated}
+              <div className="ai-author-turn-foot">
+                <span className="ai-guide-link" onClick={() => regenerateAnswer(i)}>
+                  {t("Regenerate")}
+                </span>
+              </div>
+            </>
+          )}
         </div>
       ))}
       {busy === "ask" && streamingView}

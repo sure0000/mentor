@@ -1,0 +1,44 @@
+/* AI 伴读：书页上点开的已保存回答卡片（问 AI / 没看懂 / 问作者） */
+.ai-saved-card {
+  max-height: min(70vh, 640px);
+  display: flex;
+  flex-direction: column;
+}
+.ai-saved-badge {
+  color: var(--brand);
+  border-color: currentColor;
+}
+.ai-saved-anchor {
+  margin: 2px 0 8px;
+  padding-left: 8px;
+  border-left: 2px solid var(--divider);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-weak);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.ai-saved-turns {
+  overflow-y: auto;
+  min-height: 0;
+}
+.ai-saved-turn + .ai-saved-turn {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--divider);
+}
+.ai-saved-turn-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 4px;
+  font-size: 12px;
+}
+.ai-saved-delete {
+  margin-right: 10px;
+  color: var(--text-weak);
+}
+.ai-saved-delete:hover {
+  color: var(--brand);
+}

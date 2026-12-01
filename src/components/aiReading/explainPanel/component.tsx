@@ -19,6 +19,15 @@ import {
 } from "../../../utils/aiReading/explainLayers";
 import { runExplainLayer } from "../../../utils/aiReading/explainService";
 import {
+  findSavedAnswer,
+  savedAnswerId,
+} from "../../../utils/aiReading/savedAnswers";
+import {
+  deleteSavedAnswer,
+  loadSavedAnswers,
+  saveAnswerTurn,
+} from "../../../utils/aiReading/savedAnswersService";
+import {
   AiTaskError,
   RunningTask,
 } from "../../../utils/aiReading/chapterPointsService";
@@ -65,6 +74,8 @@ const ExplainPanel = () => {
     text: string;
   } | null>(null);
   const [error, setError] = useState("");
+  /** 本次是直接读取已保存的分层解释（没有再调用模型） */
+  const [restored, setRestored] = useState(false);
   const running = useRef<RunningTask | null>(null);
   const session = useRef(0);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -97,6 +108,22 @@ const ExplainPanel = () => {
       });
       if (session.current !== id) return;
       setDone([...prior, result]);
+      // 保存这一层：重开「没看懂」或换设备后可直接读取，也能在书页标记上重新生成
+      if (currentBook?.key) {
+        saveAnswerTurn({
+          bookKey: currentBook.key,
+          kind: "explain",
+          docIndex: request.docIndex,
+          anchor: request.text,
+          turn: {
+            question: result.layer,
+            content: result.content,
+            sources: result.sources,
+            usage: result.usage,
+            createdAt: Date.now(),
+          },
+        });
+      }
     } catch (e) {
       if (session.current !== id) return;
       if (!(e instanceof AiTaskError && e.code === "cancelled"))
@@ -124,6 +151,29 @@ const ExplainPanel = () => {
       subscribeExplain((request) => {
         close();
         setReq(request);
+        setRestored(false);
+        // 同一段文字解释过：直接读取保存的层，不再调用模型；点「重新生成」才重做
+        const saved =
+          currentBook?.key && isElectron
+            ? findSavedAnswer(
+                loadSavedAnswers(currentBook.key),
+                "explain",
+                request.docIndex,
+                request.text
+              )
+            : null;
+        if (saved && saved.turns.length) {
+          setDone(
+            saved.turns.map((t) => ({
+              layer: t.question as ExplainLayer,
+              content: t.content,
+              sources: t.sources || [],
+              usage: t.usage || "",
+            }))
+          );
+          setRestored(true);
+          return;
+        }
         run(request, []);
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -227,6 +277,24 @@ const ExplainPanel = () => {
           <span className="ai-guide-hint">{t("AI_EXPLAIN_ALL_DONE")}</span>
         )}
         <span className="ai-preview-spacer"></span>
+        {restored && !isRunning && (
+          <span
+            className="ai-preview-muted"
+            onClick={() => {
+              if (!currentBook?.key) return;
+              deleteSavedAnswer({
+                bookKey: currentBook.key,
+                id: savedAnswerId("explain", req.docIndex, req.text),
+                docIndex: req.docIndex,
+              });
+              setRestored(false);
+              setDone([]);
+              run(req, []);
+            }}
+          >
+            {t("Regenerate")}
+          </span>
+        )}
         {!isRunning && done.length > 0 && (
           <span className="ai-preview-muted" onClick={close}>
             {t("Got it")}

@@ -22,6 +22,7 @@ import {
   prepareQa,
 } from "../../../utils/aiReading/bookQaService";
 import { loadCachedIndex } from "../../../utils/aiReading/bookIndex";
+import { saveAnswerTurn } from "../../../utils/aiReading/savedAnswersService";
 import {
   QA_EXTRA_CLOSE,
   QA_EXTRA_OPEN,
@@ -327,14 +328,15 @@ const PopupAssist = (props: PopupAssistProps) => {
       chapterOrSelection.length < 3000
         ? chapterOrSelection
         : "";
+    const docIndex = htmlBook?.rendition
+      ? getCurrentDocIndex(htmlBook.rendition)
+      : -1;
     const qa = prepareQa({
       book: currentBook,
       question: currentQuestion,
       selection,
       history: history.slice(0, -1),
-      currentDocIndex: htmlBook?.rendition
-        ? getCurrentDocIndex(htmlBook.rendition)
-        : -1,
+      currentDocIndex: docIndex,
       fallbackChapterText: chapterText,
     });
     answerTextAccumulator.current = "";
@@ -372,6 +374,23 @@ const PopupAssist = (props: PopupAssistProps) => {
       usage += " · " + t("Full-book index not built; used this chapter only");
     } else if (qa.spoilerSafe) {
       usage += " · " + t("Spoiler-safe");
+    }
+    // 针对划选文字的回答单独存一条（带原文锚点）：书页上留一个淡淡的标记，
+    // 重开应用或换设备都能再读、重新生成。整章 / 整书提问不锚定到具体段落。
+    if (ok && selection && docIndex >= 0) {
+      saveAnswerTurn({
+        bookKey: currentBook.key,
+        kind: "ask",
+        docIndex,
+        anchor: selection,
+        turn: {
+          question: currentQuestion,
+          content: body,
+          sources,
+          usage,
+          createdAt: Date.now(),
+        },
+      });
     }
     setState((prev) => ({
       ...prev,

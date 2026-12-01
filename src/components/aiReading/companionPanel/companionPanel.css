@@ -10,7 +10,8 @@
   box-sizing: border-box;
   padding: 12px 20px 16px;
   background: var(--panel-bg);
-  box-shadow: 0px 0px 7px rgba(0, 0, 0, 0.2);
+  /* 与正文并排的一栏（正文已让位），用分隔线而不是浮层阴影 */
+  border-left: 1px solid var(--divider);
   animation: companion-panel-in 0.3s cubic-bezier(0.22, 1, 0.36, 1);
   z-index: 16;
   -webkit-app-region: no-drag;
@@ -22,6 +23,16 @@
   height: 32px;
   margin-bottom: 8px;
   flex-shrink: 0;
+}
+.companion-panel-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+/* 面板标题沿用 Mentor 标志 */
+.companion-panel-mark {
+  font-size: 20px;
+  color: var(--brand);
 }
 .companion-panel-title {
   font-size: 15px;
@@ -38,6 +49,8 @@
 .companion-panel-body {
   flex: 1;
   min-height: 0;
+  /* 面板宽度可拖动：内部内容用容器查询按面板宽度（而非窗口宽度）调整布局 */
+  container: companion / inline-size;
 }
 @keyframes companion-panel-in {
   from {

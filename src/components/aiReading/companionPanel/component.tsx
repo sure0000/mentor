@@ -27,11 +27,12 @@ const applyWidthVar = (w: number | null) => {
   else root.setProperty("--companion-width", `${w}px`);
 };
 
-/** AI 伴读：阅读器右侧独立抽屉，与 AI 问书弹窗互不影响；左边缘可拖动调整宽度 */
+/** AI 伴读：阅读器右侧独立一栏，与正文并排（正文按 companionInset 让位重排）；左边缘可拖动调整宽度 */
 const CompanionPanel = () => {
   const { t } = useTranslation();
   const isCompanionOpen = useAppStore((s) => s.reader.isCompanionOpen);
   const handleCompanionPanel = useAppStore((s) => s.handleCompanionPanel);
+  const handleCompanionInset = useAppStore((s) => s.handleCompanionInset);
   const [width, setWidth] = useState(() => clampWidth(loadWidth()));
   const [isDragging, setIsDragging] = useState(false);
   const widthRef = useRef(width);
@@ -41,6 +42,12 @@ const CompanionPanel = () => {
     applyWidthVar(isCompanionOpen ? width : null);
   }, [isCompanionOpen, width]);
   useEffect(() => () => applyWidthVar(null), []);
+  // 正文让位：拖动过程中不重排（每次重排都要重新渲染书页），松开后按最终宽度重排一次
+  useEffect(() => {
+    if (isDragging) return;
+    handleCompanionInset(isCompanionOpen ? width : 0);
+  }, [isCompanionOpen, width, isDragging, handleCompanionInset]);
+  useEffect(() => () => handleCompanionInset(0), [handleCompanionInset]);
 
   // 拖动：mousemove 节流（AGENTS.md），宽度没变不 setState；松开时保存
   useEffect(() => {
@@ -83,7 +90,10 @@ const CompanionPanel = () => {
         }}
       ></div>
       <div className="companion-panel-header">
-        <span className="companion-panel-title">{t("Reading Companion")}</span>
+        <span className="companion-panel-heading">
+          <span className="icon-companion companion-panel-mark"></span>
+          <span className="companion-panel-title">{t("Reading Companion")}</span>
+        </span>
         <span
           className="icon-close companion-panel-close"
           aria-label={t("Close")}

@@ -87,6 +87,18 @@
   padding: 0;
   width: auto;
 }
+/* 伴读入口：品牌色，与其他工具区分；打开时实心高亮 */
+.reader-side-rail .reader-rail-companion {
+  color: var(--brand);
+  background-color: var(--brand-soft);
+}
+.reader-side-rail .reader-rail-companion.is-on {
+  color: #fff;
+  background-color: var(--brand);
+}
+.reader-side-rail .reader-rail-companion + .reader-setting-icon-container {
+  margin-top: 4px;
+}
 .reader-side-rail .reader-more-menu {
   top: 50%;
   right: calc(100% + 12px);

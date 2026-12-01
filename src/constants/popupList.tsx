@@ -16,6 +16,8 @@ export interface PopupOptionItem {
   name: string;
   title: string;
   icon: string;
+  /** 次要功能：默认收在「更多」里 */
+  secondary?: boolean;
 }
 
 export const popupList: PopupOptionItem[] = [
@@ -48,24 +50,28 @@ export const popupList: PopupOptionItem[] = [
     name: "dict",
     title: "Dictionary",
     icon: "dict",
+    secondary: true,
   },
   {
     key: "browser",
     name: "browser",
     title: "Search on the Internet",
     icon: "browser",
+    secondary: true,
   },
   {
     key: "speaker",
     name: "speaker",
     title: "Speak the text",
     icon: "speaker",
+    secondary: true,
   },
   {
     key: "speech-start",
     name: "speech-start",
     title: "Read from here",
     icon: "earphone",
+    secondary: true,
   },
   {
     key: "assistant",

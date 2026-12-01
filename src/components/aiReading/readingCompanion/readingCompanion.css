@@ -261,50 +261,63 @@
 .ai-rc-chapter-bar .ai-guide-link {
   flex-shrink: 0;
 }
-.ai-rc-stage {
-  position: relative;
-  padding: 0 0 14px 28px;
-  margin-bottom: 4px;
+/* ---------- 本章标签：重点卡 → 标注 → 折叠区 ---------- */
+.ai-rc-focus {
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  border-radius: var(--radius-md, 8px);
+  border-left: 3px solid var(--brand);
+  background: var(--hover-bg);
 }
-.ai-rc-stage::before {
-  content: "";
-  position: absolute;
-  left: 9px;
-  top: 22px;
-  bottom: 0;
-  border-left: 1px solid var(--divider);
-}
-.ai-rc-stage:last-child::before {
-  display: none;
-}
-.ai-rc-stage-head {
+.ai-rc-focus-label {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-left: -28px;
-}
-.ai-rc-stage-num {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: var(--brand);
-  color: #fff;
+  margin-bottom: 4px;
   font-size: 12px;
-  font-weight: 600;
-  flex-shrink: 0;
-}
-.ai-rc-stage-title {
-  font-size: 14px;
-  font-weight: 600;
-}
-.ai-rc-stage-desc {
-  margin: 2px 0 8px;
-  font-size: 12px;
-  line-height: 1.5;
   color: var(--text-weak);
+}
+.ai-rc-focus-text {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.6;
+}
+.ai-rc-folds {
+  margin-top: 16px;
+  border-top: 1px solid var(--divider);
+}
+.ai-rc-fold {
+  border-bottom: 1px solid var(--divider);
+}
+.ai-rc-fold-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 0;
+  cursor: pointer;
+  user-select: none;
+}
+.ai-rc-fold-head:hover .ai-rc-fold-title {
+  color: var(--brand);
+}
+.ai-rc-fold-arrow {
+  width: 12px;
+  font-size: 11px;
+  color: var(--text-weak);
+}
+.ai-rc-fold-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+.ai-rc-fold-count {
+  font-size: 12px;
+  color: var(--text-weak);
+}
+.ai-rc-fold-head .ai-guide-hint {
+  margin-left: auto;
+}
+.ai-rc-fold-body {
+  padding: 0 0 10px 18px;
 }
 .ai-rc-generate {
   display: flex;
@@ -315,6 +328,12 @@
 }
 
 /* ---------- 全书标签：功能卡 ---------- */
+.ai-rc-feature-primary {
+  border-left: 3px solid var(--brand);
+}
+.ai-rc-feature-primary .ai-rc-feature-title {
+  font-size: 15px;
+}
 .ai-rc-feature {
   padding: 10px 12px;
   margin-bottom: 8px;
@@ -376,8 +395,4 @@
 .ai-rc-page-hint {
   flex-shrink: 0;
   white-space: nowrap;
-}
-.ai-rc-tab-hint {
-  margin-bottom: 10px;
-  line-height: 1.5;
 }

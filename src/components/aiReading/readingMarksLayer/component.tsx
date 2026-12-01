@@ -61,6 +61,18 @@ import {
   renderPageMarks,
 } from "../../../utils/aiReading/pageMarksRenderer";
 import { jumpToChapter } from "../../../utils/aiReading/readerAdapter";
+import {
+  loadSavedAnswers,
+  subscribeSavedAnswersChanged,
+} from "../../../utils/aiReading/savedAnswersService";
+import {
+  clearSavedAnswerMarks,
+  hitSavedAnswer,
+  renderSavedAnswerMarks,
+} from "../../../utils/aiReading/savedAnswersRenderer";
+import { markableAnswers } from "../../../utils/aiReading/savedAnswers";
+import type { SavedAnswer } from "../../../utils/aiReading/savedAnswers";
+import SavedAnswerCard from "../savedAnswerCard";
 import { getCompanionSource } from "../../../utils/aiReading/bookProfileService";
 import "../chapterPreview/chapterPreview.css";
 import "./readingMarksLayer.css";
@@ -98,15 +110,21 @@ const ReadingMarksLayer = () => {
   const [note, setNote] = useState<OpenNote | null>(null);
   const [peer, setPeer] = useState<OpenPeer | null>(null);
   const [pageMark, setPageMark] = useState<OpenPageMark | null>(null);
+  // 问 AI / 没看懂 / 问作者 的已保存回答
+  const [saved, setSaved] = useState<{
+    entry: SavedAnswer;
+    rect: { left: number; top: number; bottom: number };
+  } | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
 
   // 卡片打开时：Esc 或点击主窗口其他位置关闭
   useEffect(() => {
-    if (!note && !peer && !pageMark) return;
+    if (!note && !peer && !pageMark && !saved) return;
     const close = () => {
       setNote(null);
       setPeer(null);
       setPageMark(null);
+      setSaved(null);
     };
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
     const onDown = (e: MouseEvent) => {
@@ -118,7 +136,7 @@ const ReadingMarksLayer = () => {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("mousedown", onDown);
     };
-  }, [note, peer, pageMark]);
+  }, [note, peer, pageMark, saved]);
 
   useEffect(() => {
     const rendition = htmlBook?.rendition;
@@ -141,18 +159,32 @@ const ReadingMarksLayer = () => {
       const hit = hitAnnotation(doc, event.clientX, event.clientY);
       const pageHit = hit ? null : hitPageMark(doc, event.clientX, event.clientY);
       const peerHit = hit || pageHit ? null : hitPeerQuote(doc, event.clientX, event.clientY);
-      if (!hit && !pageHit && !peerHit) {
+      const savedHit =
+        hit || pageHit || peerHit ? null : hitSavedAnswer(doc, event.clientX, event.clientY);
+      if (!hit && !pageHit && !peerHit && !savedHit) {
         setNote(null);
         setPeer(null);
         setPageMark(null);
+        setSaved(null);
         return;
       }
       // 阻止点击翻页（mouseEvent.ts 会跳过 defaultPrevented 的点击）：
       // 双栏排版下大部分正文落在左右 30% 的翻页区内，不拦截时一点标注就翻页
       event.preventDefault();
+      if (savedHit) {
+        setNote(null);
+        setPeer(null);
+        setPageMark(null);
+        setSaved({
+          entry: savedHit.entry,
+          rect: rangeRect(doc, undefined, event),
+        });
+        return;
+      }
       if (pageHit) {
         setNote(null);
         setPeer(null);
+        setSaved(null);
         setPageMark({
           docIndex: pageHit.docIndex,
           item: pageHit.mark.item,
@@ -163,12 +195,14 @@ const ReadingMarksLayer = () => {
       if (peerHit) {
         setNote(null);
         setPageMark(null);
+        setSaved(null);
         setPeer({ item: peerHit.quote.item, rect: rangeRect(doc, peerHit.quote.ranges[0], event) });
         return;
       }
       const { docIndex, annotation } = hit!;
       setPeer(null);
       setPageMark(null);
+      setSaved(null);
       setNote({
         docIndex,
         key: annotation.key,
@@ -183,6 +217,7 @@ const ReadingMarksLayer = () => {
       setNote(null);
       setPeer(null);
       setPageMark(null);
+      setSaved(null);
     };
 
     // 翻页时不重复读盘：索引与各章标注缓存在闭包里，标注变化时失效
@@ -192,6 +227,14 @@ const ReadingMarksLayer = () => {
     let peerQuotes: PeerQuotesResult | null | undefined;
     // 本书伴读来源（切换来源时会发 marksChanged，随之失效）
     let isKnowledge: boolean | undefined;
+    // 已保存的回答（问 AI / 没看懂 / 问作者）：按文档缓存，生成或重新生成后失效
+    const savedCache = new Map<number, SavedAnswer[]>();
+    const getSaved = (docIndex: number) => {
+      if (!savedCache.has(docIndex)) {
+        savedCache.set(docIndex, markableAnswers(loadSavedAnswers(currentBook.key), docIndex));
+      }
+      return savedCache.get(docIndex)!;
+    };
     // 按页伴读的页边注（按文档缓存；生成新的一页时失效）
     const pageMarksCache = new Map<number, { marks: PageMark[]; stamp: string }>();
     const getPageMarks = (docIndex: number) => {
@@ -246,6 +289,17 @@ const ReadingMarksLayer = () => {
         } else {
           clearPageMarks(doc);
         }
+        // 已保存回答的标记：与章节标注共用「在书页上显示」开关
+        const savedEntries = scope === "off" ? [] : getSaved(docIndex);
+        if (savedEntries.length) {
+          try {
+            renderSavedAnswerMarks(doc, docIndex, savedEntries);
+          } catch (e) {
+            console.warn("AI saved answers render failed", e);
+          }
+        } else {
+          clearSavedAnswerMarks(doc);
+        }
         if (!chapter || !marks) {
           clearMarks(doc);
         } else {
@@ -258,7 +312,7 @@ const ReadingMarksLayer = () => {
             console.warn("AI reading marks render failed", e);
           }
         }
-        if (!chapterQuotes.length && !marks && !pageMarks?.marks.length) continue;
+        if (!chapterQuotes.length && !marks && !pageMarks?.marks.length && !savedEntries.length) continue;
         if (!boundDocs.has(doc)) {
           boundDocs.add(doc);
           // 捕获阶段：先于引擎在 document 上冒泡阶段注册的翻页监听执行
@@ -304,6 +358,11 @@ const ReadingMarksLayer = () => {
       pageMarksCache.delete(docIndex);
       schedule();
     });
+    const offSaved = subscribeSavedAnswersChanged((key) => {
+      if (key !== currentBook.key) return;
+      savedCache.clear();
+      schedule();
+    });
     const offPeer = subscribePeerQuotesChanged((key) => {
       if (key && key !== currentBook.key) return;
       peerQuotes = undefined;
@@ -316,17 +375,29 @@ const ReadingMarksLayer = () => {
       offMarks();
       offPageBriefs();
       offPeer();
+      offSaved();
       offTasks();
       for (const { doc } of docsWithIndex()) {
         clearMarks(doc);
         clearPageMarks(doc);
         clearPeerQuotes(doc);
+        clearSavedAnswerMarks(doc);
         doc.removeEventListener("click", onClick, true);
         doc.removeEventListener("keydown", onKeyInBook);
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [htmlBook, currentBook?.key]);
+  if (saved) {
+    return (
+      <SavedAnswerCard
+        entry={saved.entry}
+        rect={saved.rect}
+        onClose={() => setSaved(null)}
+      />
+    );
+  }
+
   if (pageMark) {
     const vh = window.innerHeight;
     const { item } = pageMark;

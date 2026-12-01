@@ -137,6 +137,7 @@ const ReadingCompanion = () => {
   const [tab, setTab] = useState<Tab>("chapter");
   const [bookView, setBookView] = useState<BookView>("home");
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isBookMoreOpen, setIsBookMoreOpen] = useState(false);
   const [goals, setGoals] = useState<ReadingGoals | null>(null);
   const [jobState, setJobState] = useState<MarksJobState | null>(null);
   const [guideJob, setGuideJob] = useState<GuideJobState | null>(null);
@@ -565,12 +566,18 @@ const ReadingCompanion = () => {
     desc: string;
     status: string;
     isDone?: boolean;
+    /** 全书标签的主入口，突出显示 */
+    isPrimary?: boolean;
     action?: string;
     onClick?: () => void;
     extra?: React.ReactNode;
   }) => (
     <div
-      className={"ai-rc-feature" + (props.onClick ? " ai-rc-feature-clickable" : "")}
+      className={
+        "ai-rc-feature" +
+        (props.isPrimary ? " ai-rc-feature-primary" : "") +
+        (props.onClick ? " ai-rc-feature-clickable" : "")
+      }
       onClick={props.onClick}
     >
       <div className="ai-rc-feature-head">
@@ -628,47 +635,6 @@ const ReadingCompanion = () => {
 
   const renderBookHome = () => (
     <div className="ai-points-body">
-      <div className="ai-guide-hint ai-rc-tab-hint">{t("AI_RC_BOOK_TAB_HINT")}</div>
-      {renderFeature({
-        title: t("Companion source"),
-        desc: sourceDesc,
-        status: sourceStatus,
-        isDone: source !== "unknown" && !isProfileRunning,
-        extra: (
-          <div className="ai-rc-feature-extra">
-            {isProfileRunning && <span className="icon-loading ai-guide-spin"></span>}
-            {identity && identity.probes.length > 0 && (
-              <span className="ai-guide-hint" title={t("AI_SOURCE_PROBE_HINT")}>
-                {t("Probe hit rate")} {Math.round(identity.hitRate * 100)}%
-              </span>
-            )}
-            {!isProfileRunning && source !== "knowledge" && (identity || override) && (
-              <span className="ai-guide-link" onClick={() => switchSource("knowledge")}>
-                {t("Use model knowledge")}
-              </span>
-            )}
-            {!isProfileRunning && source === "knowledge" && (
-              <span className="ai-guide-link" onClick={() => switchSource("text")}>
-                {t("Read the text instead")}
-              </span>
-            )}
-            {!isProfileRunning && !identity && hasAiBackend() && (
-              <span
-                className="ai-guide-link"
-                onClick={() =>
-                  identifyBook(
-                    { name: currentBook.name, author: currentBook.author, publisher: currentBook.publisher },
-                    index,
-                    true
-                  )
-                }
-              >
-                {t("Recognize this book")}
-              </span>
-            )}
-          </div>
-        ),
-      })}
       {renderFeature({
         title: t("Book overview"),
         desc: t("AI_BOOK_OVERVIEW_DESC"),
@@ -682,6 +648,7 @@ const ReadingCompanion = () => {
         isDone: !!guide,
         action: guide ? t("View") : t("Generate"),
         onClick: () => setBookView("overview"),
+        isPrimary: true,
       })}
       {renderFeature({
         title: t("My reading goal"),
@@ -699,37 +666,90 @@ const ReadingCompanion = () => {
         action: peerSummary ? t("View") : t("Fetch"),
         onClick: () => setBookView("peers"),
       })}
-      {renderFeature({
-        title: t("Whole-book marks"),
-        desc: t("AI_BOOK_MARKS_DESC"),
-        status: marksJobText,
-        isDone: doneCount === chapters.length && chapters.length > 0,
-        extra: (
-          <div className="ai-rc-feature-extra">
-            {isRunning && <span className="icon-loading ai-guide-spin"></span>}
-            {jobState && <span className="ai-guide-hint">{t("Spent")} {usd(jobState.spentUsd)}</span>}
-            {isRunning ? (
-              <span className="ai-guide-link" onClick={pauseMarksJob}>
-                {t("Pause")}
-              </span>
-            ) : doneCount < chapters.length ? (
-              <span className="ai-guide-link" onClick={handleStartBook}>
-                {jobState?.phase === "paused" || jobState?.phase === "error" || doneCount > 0
-                  ? t("Continue")
-                  : t("Generate for the whole book")}
-              </span>
-            ) : null}
+      <div className="ai-rc-folds">
+        <div className="ai-rc-fold">
+          <div className="ai-rc-fold-head" onClick={() => setIsBookMoreOpen(!isBookMoreOpen)}>
+            <span className="ai-rc-fold-arrow">{isBookMoreOpen ? "▾" : "▸"}</span>
+            <span className="ai-rc-fold-title">{t("More")}</span>
+            {/* 全书标注在后台跑时，折叠着也能看到进度 */}
+            {isRunning && <span className="ai-guide-hint">{marksJobText}</span>}
           </div>
-        ),
-      })}
-      {renderFeature({
-        title: t("My reading notes"),
-        desc: t("AI_EXPORT_NOTES_HINT"),
-        status: "",
-        action: t("Export as Markdown"),
-        onClick: handleExportNotes,
-      })}
-
+          {isBookMoreOpen && (
+            <div className="ai-rc-fold-body">
+              {renderFeature({
+                title: t("Companion source"),
+                desc: sourceDesc,
+                status: sourceStatus,
+                isDone: source !== "unknown" && !isProfileRunning,
+                extra: (
+                  <div className="ai-rc-feature-extra">
+                    {isProfileRunning && <span className="icon-loading ai-guide-spin"></span>}
+                    {identity && identity.probes.length > 0 && (
+                      <span className="ai-guide-hint" title={t("AI_SOURCE_PROBE_HINT")}>
+                        {t("Probe hit rate")} {Math.round(identity.hitRate * 100)}%
+                      </span>
+                    )}
+                    {!isProfileRunning && source !== "knowledge" && (identity || override) && (
+                      <span className="ai-guide-link" onClick={() => switchSource("knowledge")}>
+                        {t("Use model knowledge")}
+                      </span>
+                    )}
+                    {!isProfileRunning && source === "knowledge" && (
+                      <span className="ai-guide-link" onClick={() => switchSource("text")}>
+                        {t("Read the text instead")}
+                      </span>
+                    )}
+                    {!isProfileRunning && !identity && hasAiBackend() && (
+                      <span
+                        className="ai-guide-link"
+                        onClick={() =>
+                          identifyBook(
+                            { name: currentBook.name, author: currentBook.author, publisher: currentBook.publisher },
+                            index,
+                            true
+                          )
+                        }
+                      >
+                        {t("Recognize this book")}
+                      </span>
+                    )}
+                  </div>
+                ),
+              })}
+              {renderFeature({
+                title: t("Whole-book marks"),
+                desc: t("AI_BOOK_MARKS_DESC"),
+                status: marksJobText,
+                isDone: doneCount === chapters.length && chapters.length > 0,
+                extra: (
+                  <div className="ai-rc-feature-extra">
+                    {isRunning && <span className="icon-loading ai-guide-spin"></span>}
+                    {jobState && <span className="ai-guide-hint">{t("Spent")} {usd(jobState.spentUsd)}</span>}
+                    {isRunning ? (
+                      <span className="ai-guide-link" onClick={pauseMarksJob}>
+                        {t("Pause")}
+                      </span>
+                    ) : doneCount < chapters.length ? (
+                      <span className="ai-guide-link" onClick={handleStartBook}>
+                        {jobState?.phase === "paused" || jobState?.phase === "error" || doneCount > 0
+                          ? t("Continue")
+                          : t("Generate for the whole book")}
+                      </span>
+                    ) : null}
+                  </div>
+                ),
+              })}
+              {renderFeature({
+                title: t("My reading notes"),
+                desc: t("AI_EXPORT_NOTES_HINT"),
+                status: "",
+                action: t("Export as Markdown"),
+                onClick: handleExportNotes,
+              })}
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 
