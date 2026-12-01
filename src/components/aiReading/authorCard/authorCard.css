@@ -1,0 +1,49 @@
+/* v3 I-C：问作者与观点交锋的浮动卡片（与「没看懂」同一位置） */
+.ai-author-card {
+  border-top-color: rgb(180, 110, 40);
+}
+.ai-author-claim {
+  border-left-color: rgb(180, 110, 40);
+}
+.ai-author-turn + .ai-author-turn {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--divider);
+}
+.ai-author-question {
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+.ai-author-note {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--text-weak);
+}
+.ai-author-input {
+  flex: 1;
+  min-width: 0;
+  margin-right: 8px;
+  padding: 3px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--divider);
+  background: var(--input-bg);
+  color: var(--text-color);
+  font: inherit;
+  font-size: 12px;
+}
+.ai-debate-card {
+  margin-top: 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border-left: 3px solid rgb(180, 110, 40);
+  background: rgba(180, 110, 40, 0.07);
+}
+.ai-debate-who {
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+.ai-debate-reply {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--divider);
+}

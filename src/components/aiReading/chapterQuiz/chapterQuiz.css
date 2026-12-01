@@ -1,0 +1,76 @@
+/* v3 I-A：进章预测与章末小测的选项、反馈 */
+.ai-quiz-item + .ai-quiz-item {
+  margin-top: 10px;
+}
+.ai-quiz-stem {
+  margin-bottom: 4px;
+}
+.ai-quiz-options {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ai-quiz-option {
+  padding: 3px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--divider);
+  cursor: pointer;
+  line-height: 1.5;
+}
+.ai-quiz-option:hover {
+  border-color: var(--brand);
+}
+.ai-quiz-answered .ai-quiz-option {
+  cursor: default;
+}
+.ai-quiz-answered .ai-quiz-option:hover {
+  border-color: var(--divider);
+}
+.ai-quiz-option-correct,
+.ai-quiz-answered .ai-quiz-option-correct:hover {
+  border-color: rgb(60, 150, 90);
+  background: rgba(60, 150, 90, 0.1);
+}
+.ai-quiz-option-picked {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+.ai-quiz-explain {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--text-weak);
+}
+.ai-quiz-quote {
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-left: 3px solid var(--divider);
+  font-size: 12px;
+  color: var(--text-weak);
+  cursor: pointer;
+}
+.ai-quiz-quote:hover {
+  color: var(--text-color);
+}
+.ai-quiz-input {
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 4px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--divider);
+  background: var(--input-bg);
+  color: var(--text-color);
+  font: inherit;
+  resize: vertical;
+}
+.ai-quiz-compare {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 8px;
+  margin-top: 4px;
+}
+.ai-quiz-compare-label {
+  font-size: 12px;
+  color: var(--text-weak);
+  white-space: nowrap;
+}

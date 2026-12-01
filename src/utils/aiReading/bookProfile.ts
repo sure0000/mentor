@@ -14,6 +14,7 @@ import {
 } from "./bookGuide";
 import { normalizeForMatch } from "./chapterPoints";
 import { groupChapters } from "./chapterGroups";
+import { PredictSeed, QuizItem, toPredictSeed, toQuizItems } from "./interactions";
 
 export const BOOK_PROFILE_VERSION = 1;
 
@@ -62,6 +63,10 @@ export interface ProfileChapter {
   hardSpots: string[];
   /** 本章关键术语（用本书语言） */
   keyTerms: string[];
+  /** v3 I-A：章末小测（旧档案没有） */
+  quiz?: QuizItem[];
+  /** v3 I-A：进章时的预测题（旧档案、前言附录等没有） */
+  predict?: PredictSeed | null;
 }
 
 export interface BookContext {
@@ -261,7 +266,7 @@ export const BOOK_PROFILE_SCHEMA = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["id", "summary", "question", "ideas", "hardSpots", "keyTerms", "advice", "reason"],
+        required: ["id", "summary", "question", "ideas", "hardSpots", "keyTerms", "advice", "reason", "quiz", "predict"],
         properties: {
           id: { type: "integer", description: "章节编号，必须是输入中给出的 id" },
           summary: { type: "string", description: "这一章一句话讲了什么" },
@@ -285,6 +290,47 @@ export const BOOK_PROFILE_SCHEMA = {
             description: "core=核心必读，skim=可略读，无明确依据时留空",
           },
           reason: { type: "string", description: "给出 core/skim 的依据；advice 为空时留空" },
+          quiz: {
+            type: "array",
+            maxItems: 3,
+            description:
+              "章末小测 0–3 题（单选或判断）：考本章核心观点和容易误解的地方，不考人名、数字、细节记忆；前言、附录等留空",
+            items: {
+              type: "object",
+              additionalProperties: false,
+              required: ["stem", "options", "answer", "explain", "quote"],
+              properties: {
+                stem: { type: "string", description: "题干" },
+                options: {
+                  type: "array",
+                  minItems: 2,
+                  maxItems: 4,
+                  items: { type: "string" },
+                  description: "选项；判断题为两个选项（对 / 错）。干扰项要是读者真可能有的误解",
+                },
+                answer: { type: "integer", description: "正确选项的下标（从 0 开始）" },
+                explain: { type: "string", description: "以补充视角解释为什么，1–2 句，不要用「你答错了」的语气" },
+                quote: { type: "string", description: "本章原文中能支撑答案的一句短引（逐字）；记不准就留空" },
+              },
+            },
+          },
+          predict: {
+            type: "object",
+            additionalProperties: false,
+            required: ["question", "options", "answer"],
+            description:
+              "进章前的预测题：本章要回答的问题，请读者先猜作者的答案。没有明确问题的章节三个字段都留空",
+            properties: {
+              question: { type: "string", description: "「本章要回答……，你觉得作者会怎么回答？」" },
+              options: {
+                type: "array",
+                maxItems: 3,
+                items: { type: "string" },
+                description: "2–3 个读者可能的猜测，其中一个接近作者的观点，其余是合理但不同的看法",
+              },
+              answer: { type: "string", description: "作者在本章给出的回答，2–3 句" },
+            },
+          },
         },
       },
     },
@@ -371,8 +417,9 @@ export const buildBookProfilePrompt = (params: {
       ? "你对这本书的了解可能不完整：没有把握的章节，summary 依据章节开头写，question / ideas / hardSpots 留空，不要编造。"
       : "",
     params.identity.genre === "narrative"
-      ? "这是叙事类作品：每章的内容只写到该章为止的情节，不要透露后续章节的发展；mainline 只写开篇设定与核心冲突，不写结局。"
+      ? "这是叙事类作品：每章的内容只写到该章为止的情节，不要透露后续章节的发展；mainline 只写开篇设定与核心冲突，不写结局。小测只考该章及之前的情节；预测题问本章情节走向，answer 只写本章发生了什么。"
       : "",
+    params.identity.genre === "reference" ? "这是工具书：quiz 与 predict 一律留空。" : "",
     params.languageLine,
   ]
     .filter(Boolean)
@@ -397,7 +444,8 @@ export const toBookProfile = (
   raw: unknown,
   ctx: {
     index: Pick<BookIndex, "bookKey" | "bookMd5" | "chapters">;
-    chapters: Pick<IndexChapter, "docIndex" | "title">[];
+    /** 带 text 时用于核对小测短引 */
+    chapters: (Pick<IndexChapter, "docIndex" | "title"> & { text?: string })[];
     identity: BookIdentity;
     costUsd: number;
     durationMs: number;
@@ -430,6 +478,8 @@ export const toBookProfile = (
       ideas: strList(o.ideas, 4),
       hardSpots: strList(o.hardSpots, 3),
       keyTerms: strList(o.keyTerms, 6),
+      quiz: toQuizItems(o.quiz, chapter.text || ""),
+      predict: toPredictSeed(o.predict),
     });
   }
   ctx.chapters.forEach((c) => {
@@ -504,7 +554,8 @@ export const profileChapterOf = (profile: BookProfile | null, docIndex: number) 
 /** 粗估：识别 1 次短调用 + 档案 1 次调用（输入随章节数线性增长） */
 export const estimateProfileCost = (chapterCount: number) => {
   const inputK = (chapterCount * (CHAPTER_HEAD_CHARS + 60)) / 1000;
-  const outputK = chapterCount * 0.25 + 1.5;
+  // 每章约 0.25k 条目 + 0.2k 小测与预测（v3 I-A）
+  const outputK = chapterCount * 0.45 + 1.5;
   return {
     calls: 2,
     chars: Math.round(inputK * 1000),

@@ -15,10 +15,19 @@ import {
 } from "../../../utils/aiReading/readerAdapter";
 import {
   CHAPTER_PREVIEW_KEY,
+  isChapterEndOpen,
   requestOpenChapterPoints,
+  subscribeChapterEndOpen,
 } from "../../../utils/aiReading/guideNav";
+import {
+  chapterSeedsFor,
+  loadInteractions,
+  updateInteractions,
+} from "../../../utils/aiReading/interactionsService";
+import { PredictSeed, predictionText, withPrediction } from "../../../utils/aiReading/interactions";
 import type { BookIndex } from "../../../utils/aiReading/indexText";
 import "../peerSummaryCard/peerSummaryCard.css";
+import "../chapterQuiz/chapterQuiz.css";
 import "./chapterPreview.css";
 
 /**
@@ -31,7 +40,15 @@ const ChapterPreview = () => {
   const currentBook = useAppStore((s) => s.book.currentBook);
   const handleCompanionPanel = useAppStore((s) => s.handleCompanionPanel);
   const [preview, setPreview] = useState<Preview | null>(null);
+  /** v3 I-A：进章预测（知识模式、档案里有种子时） */
+  const [predict, setPredict] = useState<{ chapterKey: number; seed: PredictSeed; mine: string } | null>(null);
+  const [isWriting, setIsWriting] = useState(false);
+  const [draft, setDraft] = useState("");
+  /** 章末卡片打开时先不显示，关掉后再出现 */
+  const [isHeld, setIsHeld] = useState(isChapterEndOpen());
   const indexRef = useRef<BookIndex | null>(null);
+
+  useEffect(() => subscribeChapterEndOpen(setIsHeld), []);
 
   useEffect(() => {
     const rendition = htmlBook?.rendition;
@@ -55,13 +72,29 @@ const ChapterPreview = () => {
         setPreview(null);
         return;
       }
-      setPreview(loadChapterPreview(index, chapter));
+      const next = loadChapterPreview(index, chapter);
+      setPreview(next);
+      setIsWriting(false);
+      setDraft("");
+      const seeds = next ? chapterSeedsFor(index, now) : null;
+      setPredict(
+        seeds?.predict
+          ? {
+              chapterKey: seeds.chapterKey,
+              seed: seeds.predict,
+              mine: predictionText(
+                seeds.predict,
+                loadInteractions(index.bookKey).predictions[seeds.chapterKey]
+              ),
+            }
+          : null
+      );
     };
     return onReaderPositionChange(rendition, onChange);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [htmlBook, currentBook?.key]);
 
-  if (!preview) return null;
+  if (!preview || isHeld) return null;
 
   const index = indexRef.current;
   const titleOf = (docIndex: number) =>
@@ -75,6 +108,16 @@ const ChapterPreview = () => {
     } catch (e) {
       toast.error(t("Jump failed"));
     }
+  };
+
+  const savePrediction = (choice: number, text = "") => {
+    if (!predict || !index) return;
+    updateInteractions(index.bookKey, (s) =>
+      withPrediction(s, predict.chapterKey, { choice, text, at: Date.now() })
+    );
+    const mine = choice >= 0 ? predict.seed.options[choice] : text.trim();
+    setPredict({ ...predict, mine });
+    setIsWriting(false);
   };
 
   const disable = () => {
@@ -112,10 +155,60 @@ const ChapterPreview = () => {
         ></span>
       </div>
 
-      {preview.question && (
+      {/* 有预测题时问题已在预测里 */}
+      {preview.question && !predict && (
         <div className="ai-preview-section">
           <div className="ai-preview-label">{t("This chapter answers")}</div>
           <div>{preview.question}</div>
+        </div>
+      )}
+
+      {predict && (
+        <div className="ai-preview-section">
+          <div className="ai-preview-label">
+            {t("Make a guess first")}{" "}
+            <span className="ai-knowledge-badge">{t("From model knowledge")}</span>
+          </div>
+          <div className="ai-quiz-stem">{predict.seed.question}</div>
+          {predict.mine ? (
+            <div className="ai-guide-hint">
+              {t("Your guess")}：{predict.mine} · {t("We'll compare it with the author's answer at the end of the chapter")}
+            </div>
+          ) : isWriting ? (
+            <>
+              <textarea
+                className="ai-quiz-input"
+                rows={2}
+                autoFocus
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+              />
+              <div className="ai-preview-foot" style={{ borderTop: "none", marginTop: 2 }}>
+                <span className="ai-preview-spacer"></span>
+                <span className="ai-preview-muted" onClick={() => setIsWriting(false)}>
+                  {t("Cancel")}
+                </span>
+                &nbsp;&nbsp;
+                <span
+                  className="ai-guide-link"
+                  onClick={() => draft.trim() && savePrediction(-1, draft)}
+                >
+                  {t("Save")}
+                </span>
+              </div>
+            </>
+          ) : (
+            <div className="ai-quiz-options">
+              {predict.seed.options.map((option, i) => (
+                <div key={option} className="ai-quiz-option" onClick={() => savePrediction(i)}>
+                  {option}
+                </div>
+              ))}
+              <span className="ai-preview-muted" onClick={() => setIsWriting(true)}>
+                {t("Write my own")}
+              </span>
+            </div>
+          )}
         </div>
       )}
 

@@ -10,6 +10,7 @@ import {
   requestExplain,
   subscribeExplain,
   subscribeSelectionCompanion,
+  subscribeAuthor,
 } from "../../../utils/aiReading/guideNav";
 import { runSelectionAction } from "../../../utils/aiReading/readingMarksService";
 import {
@@ -114,6 +115,7 @@ const SelectionCompanion = () => {
 
   // 「没看懂」与本卡片同一位置：打开它时关掉本卡片
   useEffect(() => subscribeExplain(close), []);
+  useEffect(() => subscribeAuthor(close), []);
 
   // 换书 / 卸载时结束请求
   // eslint-disable-next-line react-hooks/exhaustive-deps

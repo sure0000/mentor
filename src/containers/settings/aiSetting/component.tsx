@@ -17,6 +17,14 @@ import {
 } from "../../../utils/aiReading/guideNav";
 import { RESUME_CARD_KEY } from "../../../utils/aiReading/readingReviewService";
 import { PAGE_BRIEF_KEY } from "../../../utils/aiReading/pageBriefService";
+import {
+  PROACTIVE_BUDGET_KEY,
+  PROACTIVE_LEVEL_KEY,
+  getProactiveBudget,
+  getTodaySpend,
+} from "../../../utils/aiReading/proactiveService";
+import { PROACTIVE_LEVELS } from "../../../utils/aiReading/proactiveRules";
+import { QUIZ_KEY, isQuizEnabled } from "../../../utils/aiReading/interactionsService";
 import { getPrompt } from "../../../utils/aiReading/aiGateway";
 import {
   DEFAULT_PROMPTS,
@@ -54,6 +62,9 @@ const PROMPT_ITEMS: { type: PromptKey; label: string }[] = [
   { type: "bookIdentity", label: "Book recognition" },
   { type: "bookProfile", label: "Book profile from model knowledge" },
   { type: "pageBrief", label: "Explain this page" },
+  { type: "argumentTree", label: "Argument tree" },
+  { type: "askAuthor", label: "Ask the author" },
+  { type: "debate", label: "Counterpoints" },
   { type: "readingGoals", label: "Reading goal and guiding questions" },
   { type: "explainLayers", label: "I don't get it (layered explanation)" },
   { type: "chapterReflection", label: "Chapter recap feedback" },
@@ -86,6 +97,14 @@ const loadCurrentModel = (): ModelEntry | null => {
 const findProvider = (id: string) =>
   KookitConfig.AiProviderList.find((p) => p.id === id);
 
+const PROACTIVE_LEVEL_LABELS: Record<string, string> = {
+  auto: "Automatic (quiet for fiction)",
+  off: "Off",
+  quiet: "Quiet",
+  normal: "Moderate",
+  active: "Active",
+};
+
 const AISetting = () => {
   const handleFetchPlugins = useAppStore((s) => s.handleFetchPlugins);
   const { t } = useTranslation();
@@ -117,6 +136,13 @@ const AISetting = () => {
   );
   const [isResumeCard, setIsResumeCard] = useState(
     ConfigService.getReaderConfig(RESUME_CARD_KEY) !== "no"
+  );
+  const [isQuiz, setIsQuiz] = useState(isQuizEnabled());
+  const [proactiveLevel, setProactiveLevel] = useState(
+    ConfigService.getReaderConfig(PROACTIVE_LEVEL_KEY) || "auto"
+  );
+  const [proactiveBudget, setProactiveBudget] = useState(
+    String(getProactiveBudget())
   );
 
   const provider = findProvider(providerId);
@@ -434,6 +460,65 @@ const AISetting = () => {
           toast.success(t("Change successful"));
         }}
       />
+
+      <SwitchRow
+        variant="setting"
+        title={t("Guess before a chapter and take a quick check after it (books the model knows)")}
+        isEnabled={isQuiz}
+        onClick={() => {
+          const next = !isQuiz;
+          setIsQuiz(next);
+          ConfigService.setReaderConfig(QUIZ_KEY, next ? "yes" : "no");
+          toast.success(t("Change successful"));
+        }}
+      />
+
+      <div className="setting-dialog-new-title">
+        <span>{t("Proactive companion")}</span>
+        <select
+          className="lang-setting-dropdown"
+          style={{ width: "220px" }}
+          value={proactiveLevel}
+          onChange={(e) => {
+            const next = e.target.value;
+            setProactiveLevel(next);
+            ConfigService.setReaderConfig(
+              PROACTIVE_LEVEL_KEY,
+              next === "auto" ? "" : next
+            );
+            toast.success(t("Change successful"));
+          }}
+        >
+          {["auto", ...PROACTIVE_LEVELS].map((level) => (
+            <option key={level} value={level} className="lang-setting-option">
+              {t(PROACTIVE_LEVEL_LABELS[level])}
+            </option>
+          ))}
+        </select>
+      </div>
+      <p className="setting-option-subtitle">{t("AI_PROACTIVE_LEVEL_HINT")}</p>
+
+      <div className="setting-dialog-new-title">
+        <span>{t("Daily budget for proactive hints (USD)")}</span>
+        <input
+          type="number"
+          min="0"
+          step="0.05"
+          className="token-dialog-username-box"
+          style={{ width: "220px", margin: 0 }}
+          value={proactiveBudget}
+          onChange={(e) => setProactiveBudget(e.target.value)}
+          onBlur={() => {
+            ConfigService.setReaderConfig(PROACTIVE_BUDGET_KEY, proactiveBudget);
+            setProactiveBudget(String(getProactiveBudget()));
+          }}
+        />
+      </div>
+      <p className="setting-option-subtitle">
+        {t("AI_PROACTIVE_BUDGET_HINT", {
+          spent: getTodaySpend().toFixed(3),
+        })}
+      </p>
 
       <div className="setting-dialog-new-title">
         <span>{t("More settings")}</span>

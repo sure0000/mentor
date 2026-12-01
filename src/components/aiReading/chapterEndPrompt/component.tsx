@@ -12,6 +12,7 @@ import { loadCachedIndex } from "../../../utils/aiReading/bookIndex";
 import { MIN_ANALYZE_CHARS } from "../../../utils/aiReading/bookGuide";
 import {
   CHAPTER_END_PROMPT_KEY,
+  isChapterEndOpen,
   requestChapterRecap,
   requestOpenChapterPoints,
 } from "../../../utils/aiReading/guideNav";
@@ -42,6 +43,8 @@ const ChapterEndPrompt = () => {
       const index = loadCachedIndex(currentBook);
       const finished = index?.chapters.find((c) => c.docIndex === prev);
       if (!finished || finished.text.length < MIN_ANALYZE_CHARS) return;
+      // v3 I-A：章末卡片已出现（含复述入口）时不再提示
+      if (isChapterEndOpen()) return;
       toast(
         (tt) => (
           <span>

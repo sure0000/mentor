@@ -75,6 +75,7 @@ import {
 } from "../../../utils/aiReading/bookProfileService";
 import { profileJobText } from "./profileJobText";
 import { cancelBookPageBriefs } from "../../../utils/aiReading/pageBriefService";
+import { cancelBookArgumentTrees } from "../../../utils/aiReading/argumentTreeService";
 import "../bookGuide/bookGuide.css";
 import "../bookOverview/bookOverview.css";
 import "../chapterPoints/chapterPoints.css";
@@ -343,6 +344,7 @@ const ReadingCompanion = () => {
     if (guideJob) pauseGuideJob();
     cancelProfileJob(currentBook.key);
     cancelBookPageBriefs(currentBook.key);
+    cancelBookArgumentTrees(currentBook.key);
     clearBookAiCache(currentBook.key);
     // 书页上的标注与读者摘录随之清掉
     notifyMarksChanged(currentBook.key);

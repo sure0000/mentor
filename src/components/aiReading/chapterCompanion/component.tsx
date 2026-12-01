@@ -15,7 +15,6 @@ import {
   CompanionAction,
   PARA_ROLES,
   annotationKey,
-  claimParagraphs,
   countByKind,
   countRoles,
   hasDeepReadingData,
@@ -42,6 +41,8 @@ import { loadChapterPreview, subscribeProfileJob } from "../../../utils/aiReadin
 import QaAnswer from "../qaAnswer";
 import ChapterReflectionCard from "../chapterReflection";
 import ChapterPeers from "../chapterPeers";
+import ArgumentTreeView from "../argumentTree";
+import AuthorActions from "../authorCard/AuthorActions";
 import { ACTION_LABEL_KEYS, KIND_LABEL_KEYS, ROLE_LABEL_KEYS } from "../readingCompanion/labels";
 import { requestExplain } from "../../../utils/aiReading/guideNav";
 import "../bookGuide/bookGuide.css";
@@ -295,6 +296,12 @@ const ChapterCompanion = ({ index, chapter, focus }: ChapterCompanionProps) => {
                 {t(ACTION_LABEL_KEYS[a])}
               </span>
             ))}
+            <AuthorActions
+              claim={item.quote}
+              docIndex={chapter.docIndex}
+              chapterTitle={chapter.title}
+              className="ai-rc-action"
+            />
           </div>
         )}
         {item.kind === "hard" && (
@@ -427,20 +434,17 @@ const ChapterCompanion = ({ index, chapter, focus }: ChapterCompanionProps) => {
                 ))}
               </span>
             </div>
-            {claimParagraphs(marks.roles, paragraphs).map((c) => (
-              <div
-                key={c.para}
-                className="ai-rc-claim"
-                onClick={() => jump(paragraphs[c.para - 1])}
-                title={t("Jump to this passage")}
-              >
-                <span className="ai-rc-note-num">¶{c.para}</span> {c.text}
-              </div>
-            ))}
           </div>
         ) : (
           <div className="ai-guide-hint ai-rc-upgrade">{t("AI_COMPANION_UPGRADE_HINT")}</div>
         ))}
+      {/* v3 I-B：论证树（原文模式由段落角色组装；知识模式可单独生成） */}
+      <ArgumentTreeView
+        index={index}
+        chapter={chapter}
+        marksVersion={marks?.createdAt || 0}
+        onJump={jump}
+      />
       {!hasPreview && <div className="ai-guide-hint">{t("AI_RC_BEFORE_EMPTY")}</div>}
     </>
   );

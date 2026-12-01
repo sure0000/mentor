@@ -224,6 +224,33 @@ describe("toBookProfile", () => {
     expect(isProfileValid(p, { ...index, bookMd5: "other" })).toBe(false);
   });
 
+  it("keeps quiz and prediction seeds, verifying quotes against the chapter text", () => {
+    const p = toBookProfile(
+      {
+        mainline: "两个系统",
+        chapters: [
+          {
+            id: 3,
+            summary: "锚定",
+            quiz: [
+              { stem: "锚定效应指？", options: ["随机数字影响估计", "记忆偏差"], answer: 0, explain: "e", quote: "随机数字影响估计" },
+              { stem: "坏题", options: ["x"], answer: 0 },
+            ],
+            predict: { question: "Q", options: ["a", "b"], answer: "A" },
+          },
+        ],
+        concepts: [],
+        context: {},
+      },
+      ctx
+    );
+    const c3 = p.chapters.find((c) => c.docIndex === 3)!;
+    expect(c3.quiz).toHaveLength(1);
+    expect(c3.quiz![0].quote).toBe("随机数字影响估计");
+    expect(c3.predict?.answer).toBe("A");
+    expect(p.chapters.find((c) => c.docIndex === 1)?.predict ?? null).toBeNull();
+  });
+
   it("throws without a main line", () => {
     expect(() => toBookProfile({ chapters: [] }, ctx)).toThrow();
   });

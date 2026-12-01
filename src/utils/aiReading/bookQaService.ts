@@ -3,6 +3,7 @@ import { ConfigService } from "../../assets/lib/kookit-extra-browser.min";
 import Book from "../../models/Book";
 import { loadCachedIndex } from "./bookIndex";
 import { getPrompt } from "./aiGateway";
+import type { PromptKey } from "./prompts";
 import { loadChapterPoints } from "./chapterPointsService";
 import { retrievePassages, ScoredPassage } from "./retrieval";
 import {
@@ -51,6 +52,8 @@ export const prepareQa = (params: {
   fallbackChapterText: string;
   /** 额外的检索词（如「回到前文」时选中文字依赖的前文概念） */
   extraQuery?: string;
+  /** 换用另一个可编辑提示词作为基础说明（如 v3 I-C 的作者角色）；格式规则不变 */
+  systemPrompt?: PromptKey;
 }): QaRequest => {
   const index = loadCachedIndex(params.book);
   // v3 K-B：知识模式下附上模型对本书的了解，帮助联系前后文
@@ -90,7 +93,7 @@ export const prepareQa = (params: {
     ? { docIndex: currentRef?.docIndex ?? -1, chapterTitle: currentRef?.chapterTitle || "", text: params.selection }
     : null;
   return {
-    system: buildQaSystem(getPrompt("bookQa")),
+    system: buildQaSystem(getPrompt(params.systemPrompt || "bookQa")),
     prompt: buildQaPrompt({
       bookTitle: params.book.name,
       question: params.question,

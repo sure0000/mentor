@@ -31,6 +31,7 @@ import {
 import type { BookIndex, IndexChapter } from "../../../utils/aiReading/indexText";
 import { ACTION_LABEL_KEYS, KIND_LABEL_KEYS } from "../readingCompanion/labels";
 import { errorText } from "../chapterCompanion/component";
+import AuthorActions from "../authorCard/AuthorActions";
 import { requestExplain } from "../../../utils/aiReading/guideNav";
 import { ConfigService } from "../../../assets/lib/kookit-extra-browser.min";
 import { PeerQuotesResult, quotesForChapter } from "../../../utils/aiReading/peerQuotes";
@@ -374,6 +375,15 @@ const ReadingMarksLayer = () => {
               ↩ {target.title}
             </span>
           )}
+          {item.kind === "idea" && (
+            <AuthorActions
+              claim={item.quote}
+              docIndex={pageMark.docIndex}
+              chapterTitle={index?.chapters.find((c) => c.docIndex === pageMark.docIndex)?.title || ""}
+              className="ai-note-card-action"
+              onOpen={() => setPageMark(null)}
+            />
+          )}
           {item.kind === "hard" && (
             <span
               className="ai-note-card-action"
@@ -498,6 +508,15 @@ const ReadingMarksLayer = () => {
               {t(ACTION_LABEL_KEYS[a])}
             </span>
           ))}
+        {item.kind === "idea" && (
+          <AuthorActions
+            claim={item.quote}
+            docIndex={note.docIndex}
+            chapterTitle={loadCachedIndex(currentBook)?.chapters.find((c) => c.docIndex === note.docIndex)?.title || ""}
+            className="ai-note-card-action"
+            onOpen={() => setNote(null)}
+          />
+        )}
         {item.kind === "hard" && (
           <span
             className="ai-note-card-action"

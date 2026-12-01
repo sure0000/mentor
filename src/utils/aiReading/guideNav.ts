@@ -85,3 +85,44 @@ export const subscribeSelectionCompanion = (listener: SelectionListener) => {
 
 /** 设置项：在书页的章节标题旁显示「本章伴读」入口（默认开启，值为 "no" 时关闭） */
 export const HEADING_HINT_KEY = "isAiHeadingHint";
+
+// v3 I-A：章末卡片（小测、预测对照）打开时，下一章的预读卡等它关闭后再出现，避免两张卡叠在一起
+let chapterEndOpen = false;
+const chapterEndListeners = new Set<(open: boolean) => void>();
+
+export const setChapterEndOpen = (open: boolean) => {
+  if (chapterEndOpen === open) return;
+  chapterEndOpen = open;
+  chapterEndListeners.forEach((l) => l(open));
+};
+
+export const isChapterEndOpen = () => chapterEndOpen;
+
+export const subscribeChapterEndOpen = (listener: (open: boolean) => void) => {
+  chapterEndListeners.add(listener);
+  return () => {
+    chapterEndListeners.delete(listener);
+  };
+};
+
+// v3 I-C：问作者 / 观点交锋（核心观点的注脚卡片、伴读面板发起，AuthorCard 消费）。
+// 与「没看懂」、划选伴读共用书页右侧的浮动位置：打开一个时关掉其他
+export type AuthorRequest = {
+  claim: string;
+  docIndex: number;
+  chapterTitle: string;
+  mode: "ask" | "debate";
+};
+type AuthorListener = (req: AuthorRequest) => void;
+const authorListeners = new Set<AuthorListener>();
+
+export const requestAuthor = (req: AuthorRequest) => {
+  authorListeners.forEach((l) => l(req));
+};
+
+export const subscribeAuthor = (listener: AuthorListener) => {
+  authorListeners.add(listener);
+  return () => {
+    authorListeners.delete(listener);
+  };
+};

@@ -8,6 +8,7 @@ import { useAppStore } from "../../../store/useAppStore";
 import {
   subscribeExplain,
   subscribeSelectionCompanion,
+  subscribeAuthor,
   ExplainRequest,
 } from "../../../utils/aiReading/guideNav";
 import {
@@ -131,6 +132,7 @@ const ExplainPanel = () => {
 
   // 划选文字打开了其他伴读功能：与本卡片同一位置，先关掉
   useEffect(() => subscribeSelectionCompanion(close), []);
+  useEffect(() => subscribeAuthor(close), []);
 
   // 换书 / 卸载时结束请求
   useEffect(() => close, [currentBook?.key]);

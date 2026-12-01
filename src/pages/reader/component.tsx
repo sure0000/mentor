@@ -26,12 +26,16 @@ import AnnotationDialog from "../../components/dialogs/annotationDialog";
 import ReaderTopToolbar from "../../components/readerTopToolbar";
 import ChapterEndPrompt from "../../components/aiReading/chapterEndPrompt";
 import ChapterPreview from "../../components/aiReading/chapterPreview";
+import ChapterEndCard from "../../components/aiReading/chapterEndCard";
 import ExplainPanel from "../../components/aiReading/explainPanel";
 import ResumeCard from "../../components/aiReading/resumeCard";
 import ReadingMarksLayer from "../../components/aiReading/readingMarksLayer";
 import SelectionCompanion from "../../components/aiReading/selectionCompanion";
+import AuthorCard from "../../components/aiReading/authorCard";
 import HeadingHint from "../../components/aiReading/headingHint";
 import PageBriefButton from "../../components/aiReading/pageBrief";
+import ProactiveBubble from "../../components/aiReading/proactiveBubble";
+import { markReaderActivity } from "../../utils/aiReading/proactiveService";
 import CompanionPanel from "../../components/aiReading/companionPanel";
 import PdfTranslationPanel from "../../components/pdfTranslationPanel";
 import { READING_PANEL_TOGGLE_EVENT } from "../../utils/reader/mouseEvent";
@@ -562,6 +566,8 @@ const Reader = () => {
     let isPointerOverRail = false;
     const updateQuickButtons = () => {
       if (latestPointerX === null || latestPointerY === null) return;
+      // 主动伴读的停留计时：长时间无操作视为离开
+      markReaderActivity();
       updateEdgeVisibility(latestPointerX, latestPointerY, isPointerOverRail);
     };
     const throttledMouseMove = throttle(updateQuickButtons, 100);
@@ -715,6 +721,7 @@ const Reader = () => {
       let latestPointer: { x: number; y: number } | null = null;
       const updateQuickButtons = throttle(() => {
         if (latestPointer === null) return;
+        markReaderActivity();
         const { x, y } = getPageClientPoint(
           doc,
           latestPointer.x,
@@ -916,14 +923,18 @@ const Reader = () => {
         </KeepMounted>
       </div>
       {isAnnotationOpen && <AnnotationDialog />}
+      {/* 章末卡片先订阅翻页：章末提示与预读卡据此让位 */}
+      <ChapterEndCard />
       <ChapterEndPrompt />
       <ChapterPreview />
       <ExplainPanel />
       <SelectionCompanion />
+      <AuthorCard />
       <ResumeCard />
       <ReadingMarksLayer />
       <HeadingHint />
       <PageBriefButton />
+      <ProactiveBubble />
       {isElectron && <CompanionPanel />}
       {currentBook && isReadingRawPDF(currentBook) && <PdfTranslationPanel />}
     </div>

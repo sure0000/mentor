@@ -28,3 +28,12 @@ export const marksLanguageLine = (bookLang: "zh" | "en") =>
 export const pageBriefLanguageLine = (bookLang: "zh" | "en") =>
   (getMarksLanguage() === "zh" ? "role 与 footnote 一律使用简体中文。" : languageInstruction(bookLang)) +
   "quote 必须保持原文语言，逐字复制，不得翻译。";
+
+/** 论证树（v3 I-B）的说明语言：节点概括遵守「注脚语言」设置，quote 保持原文 */
+export const argumentTreeLanguageLine = (bookLang: "zh" | "en") =>
+  (getMarksLanguage() === "zh" ? "thesis 与 text 一律使用简体中文。" : languageInstruction(bookLang)) +
+  "quote 必须保持原文语言，逐字复制，不得翻译。";
+
+/** 观点交锋（v3 I-C）的说明语言：遵守「注脚语言」设置 */
+export const debateLanguageLine = (bookLang: "zh" | "en") =>
+  getMarksLanguage() === "zh" ? "who 与 point 一律使用简体中文。" : languageInstruction(bookLang);

@@ -98,14 +98,6 @@
 .ai-rc-dot-hard {
   border-bottom: 2px dotted rgb(140, 70, 200);
 }
-.ai-rc-claim {
-  padding: 2px 0;
-  cursor: pointer;
-  font-size: 13px;
-}
-.ai-rc-claim:hover {
-  text-decoration: underline;
-}
 .ai-rc-upgrade {
   margin-bottom: 8px;
 }
