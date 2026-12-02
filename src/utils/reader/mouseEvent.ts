@@ -293,22 +293,20 @@ const mouseChrome = async (
   }
 };
 
-const handleShortcut = (event: any, book: Book, rendition?: any) => {
+const isReaderFullscreen = async (): Promise<boolean> => isElectron
+  ? (await window.electronAPI.invoke("reader-window-get-state")).isFullScreen
+  : !!document.fullscreenElement;
+
+const handleShortcut = async (event: any, book: Book, rendition?: any) => {
   const shortcuts = getShortcutConfig();
   if (matchShortcut(event, shortcuts.exitReader)) {
-    if (ConfigService.getReaderConfig("isFullscreen") === "yes") {
-      ConfigService.setReaderConfig("isFullscreen", "no");
+    if (await isReaderFullscreen()) {
       handleExitFullScreen();
     } else {
-      ConfigService.setReaderConfig("isFullscreen", "no");
       window.speechSynthesis && window.speechSynthesis.cancel();
       TTSUtil.pauseAudio();
       if (isElectron) {
-        if (ConfigService.getReaderConfig("isOpenInMain") === "yes") {
-          window.electronAPI.invoke("exit-tab", "ping");
-        } else {
-          window.electronAPI.invoke("exit-reader", "ping");
-        }
+        window.electronAPI.invoke("reader-window-close");
       } else {
         ConfigService.setReaderConfig("isFinishWebReading", "yes");
         window.close();
@@ -317,9 +315,7 @@ const handleShortcut = (event: any, book: Book, rendition?: any) => {
   }
   if (matchShortcut(event, shortcuts.toggleFullscreen)) {
     event.preventDefault();
-    const entering = ConfigService.getReaderConfig("isFullscreen") !== "yes";
-    entering ? handleFullScreen() : handleExitFullScreen();
-    ConfigService.setReaderConfig("isFullscreen", entering ? "yes" : "no");
+    (await isReaderFullscreen()) ? handleExitFullScreen() : handleFullScreen();
   }
   if (matchShortcut(event, shortcuts.searchInBook)) {
     event.preventDefault();

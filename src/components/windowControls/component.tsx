@@ -4,6 +4,8 @@ import "./windowControls.css";
 export interface WindowControlsProps {
   t: (key: string) => string;
   isMacOS?: boolean;
+  isFullscreen: boolean;
+  toggleFullscreen: () => void;
 }
 
 export interface ReaderWindowState {
@@ -15,7 +17,6 @@ declare var window: any;
 
 const WindowControls = (props: WindowControlsProps) => {
   const [isMaximized, setIsMaximized] = useState(false);
-  const [isFullScreen, setIsFullScreen] = useState(false);
 
   useEffect(() => {
     const api = window.electronAPI;
@@ -25,14 +26,12 @@ const WindowControls = (props: WindowControlsProps) => {
       .then((state: ReaderWindowState | null) => {
         if (!state) return;
         setIsMaximized(!!state.isMaximized);
-        setIsFullScreen(!!state.isFullScreen);
       })
       .catch(() => undefined);
     const unsubscribe = api.on(
       "reader-window-state",
       (state: ReaderWindowState) => {
         setIsMaximized(!!state.isMaximized);
-        setIsFullScreen(!!state.isFullScreen);
       }
     );
     return () => {
@@ -59,12 +58,13 @@ const WindowControls = (props: WindowControlsProps) => {
     window.electronAPI.invoke("reader-window-close", "ping");
   };
 
-  if (isFullScreen) return null;
-  const { t, isMacOS } = props;
+  const { t, isMacOS, isFullscreen } = props;
+  const sizeLabel = t(isMacOS ? (isFullscreen ? "Exit full screen" : "Full screen") : (isMaximized ? "Restore" : "Maximize"));
   const minimizeButton = (
     <button
       type="button"
       className="reader-window-control"
+      style={isFullscreen ? { visibility: "hidden" } : undefined}
       aria-label={t("Minimize")}
       data-tooltip-id="my-tooltip"
       data-tooltip-content={t("Minimize")}
@@ -77,14 +77,14 @@ const WindowControls = (props: WindowControlsProps) => {
     <button
       type="button"
       className="reader-window-control"
-      aria-label={t(isMaximized ? "Restore" : "Maximize")}
+      aria-label={sizeLabel}
       data-tooltip-id="my-tooltip"
-      data-tooltip-content={t(isMaximized ? "Restore" : "Maximize")}
-      onClick={handleToggleMaximize}
+      data-tooltip-content={sizeLabel}
+      onClick={isMacOS ? props.toggleFullscreen : handleToggleMaximize}
     >
       <span
         className={`reader-window-control-icon ${
-          isMaximized
+          (isMacOS ? isFullscreen : isMaximized)
             ? "reader-window-control-restore"
             : "reader-window-control-maximize"
         }`}
@@ -107,7 +107,7 @@ const WindowControls = (props: WindowControlsProps) => {
     <div className="reader-window-controls">
       {isMacOS && closeButton}
       {minimizeButton}
-      {maximizeButton}
+      {(isMacOS || !isFullscreen) && maximizeButton}
       {!isMacOS && closeButton}
     </div>
   );

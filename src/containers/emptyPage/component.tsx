@@ -6,9 +6,10 @@ import emptyDark from "../../assets/images/empty-dark.svg";
 import emptyLight from "../../assets/images/empty-light.svg";
 import { useAppStore } from "../../store/useAppStore";
 
-import { ConfigService } from "../../assets/lib/kookit-extra-browser.min";
+import { isNightReaderBg } from "../../constants/themeList";
 
 const EmptyPage = () => {
+  const isNight = useAppStore((s) => isNightReaderBg(s.reader.backgroundColor));
   const mode = useAppStore((s) => s.sidebar.mode);
   const hasWantedBooks = useAppStore((s) => s.manager.wantedBooks.length > 0);
   if (hasWantedBooks) return <Navigate to="/manager/home" replace />;
@@ -38,13 +39,7 @@ const EmptyPage = () => {
           style={{ width: "calc(100% - 50px)" }}
         >
           <img
-            src={
-              ConfigService.getReaderConfig("appSkin") === "night" ||
-              (ConfigService.getReaderConfig("appSkin") === "system" &&
-                ConfigService.getReaderConfig("isOSNight") === "yes")
-                ? emptyDark
-                : emptyLight
-            }
+            src={isNight ? emptyDark : emptyLight}
             alt=""
             className="empty-page-illustration"
           />

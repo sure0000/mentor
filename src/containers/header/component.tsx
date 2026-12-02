@@ -35,6 +35,8 @@ import TokenService from "../../utils/storage/tokenService";
 import { changeLanguage } from "../../i18n";
 import StyleUtil from "../../utils/reader/styleUtil";
 import { applyAppSkin, applyCustomSystemFont } from "../../utils/reader/launchUtil";
+import { isNightReaderBg } from "../../constants/themeList";
+import { getReaderBackgroundColor } from "../../utils/reader/readerTheme";
 import { syncWantedBooks } from "../../utils/storage/wantToReadSync";
 import { removeUnsupportedSyncSources } from "../../utils/request/thirdparty";
 import { useAppStore } from "../../store/useAppStore";
@@ -53,6 +55,19 @@ const collectionUtil = new CollectionUtil(ConfigService);
 declare var window: any;
 
 const Header = (props: HeaderProps) => {
+  const isNightSkin = useAppStore((s) => isNightReaderBg(s.reader.backgroundColor));
+  const lastShelfTheme = useRef("");
+  const applyShelfTheme = () => {
+    const signature = JSON.stringify([
+      getReaderBackgroundColor(),
+      ConfigService.getReaderConfig("appSkin"),
+      ConfigService.getReaderConfig("themeColor"),
+    ]);
+    if (lastShelfTheme.current === signature) return;
+    lastShelfTheme.current = signature;
+    useAppStore.getState().handleBackgroundColor(applyAppSkin());
+    StyleUtil.applyTheme();
+  };
   const currentBook = useAppStore((s) => s.book.currentBook);
   const handleSetting = useAppStore((s) => s.handleSetting);
   const handleShelf = useAppStore((s) => s.handleShelf);
@@ -349,8 +364,7 @@ const Header = (props: HeaderProps) => {
       if (changed.has("lang")) {
         await changeLanguage(ConfigService.getReaderConfig("lang") || "en");
       }
-      if (changed.has("appSkin")) applyAppSkin();
-      if (changed.has("themeColor")) StyleUtil.applyTheme();
+      applyShelfTheme();
       if (changed.has("systemFont")) await applyCustomSystemFont();
       if (changed.has("viewMode")) useAppStore.getState().handleFetchViewMode();
 
@@ -400,6 +414,15 @@ const Header = (props: HeaderProps) => {
 
   handleCloudSyncRef.current = handleCloudSync;
   handleFinishReadingRef.current = handleFinishReading;
+
+  useEffect(() => {
+    applyShelfTheme();
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === "readerConfig" || event.key === null) applyShelfTheme();
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
 
   useEffect(() => {
     let visibilityHandler: (() => Promise<void>) | null = null;
@@ -538,10 +561,6 @@ const Header = (props: HeaderProps) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const isNightSkin =
-    ConfigService.getReaderConfig("appSkin") === "night" ||
-    (ConfigService.getReaderConfig("appSkin") === "system" &&
-      ConfigService.getReaderConfig("isOSNight") === "yes");
   return (
     <div className="header">
       <div className="header-brand">

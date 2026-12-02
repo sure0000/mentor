@@ -9,6 +9,8 @@ import {
 } from "../../assets/lib/kookit-extra-browser.min";
 import DatabaseService from "../../utils/storage/databaseService";
 import BookUtil from "../../utils/file/bookUtil";
+import { getReaderBackgroundColor } from "../../utils/reader/readerTheme";
+import { isNightReaderBg } from "../../constants/themeList";
 import CoverUtil from "../../utils/file/coverUtil";
 import EmptyCover from "../../components/emptyCover";
 import Book from "../../models/Book";
@@ -129,9 +131,7 @@ const Stats = () => {
   };
 
   const isDark = (): boolean => {
-    const skin = ConfigService.getReaderConfig("appSkin");
-    const isOSNight = ConfigService.getReaderConfig("isOSNight");
-    return skin === "night" || (skin === "system" && isOSNight === "yes");
+    return isNightReaderBg(getReaderBackgroundColor());
   };
 
   const loadStats = async () => {

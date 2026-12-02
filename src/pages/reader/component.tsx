@@ -1,8 +1,9 @@
 import { useLatest } from "../../utils/hooks/useLatest";
 import { useTranslation } from "react-i18next";
 import React, { useEffect, useRef, useState } from "react";
-import { isNightReaderBg } from "../../constants/themeList";
+import { applySurfaceColor } from "../../utils/reader/launchUtil";
 import { getReaderBackgroundColor } from "../../utils/reader/readerTheme";
+import StyleUtil from "../../utils/reader/styleUtil";
 import SettingPanel from "../../containers/panels/settingPanel";
 import NavigationPanel from "../../containers/panels/navigationPanel";
 import { Toaster } from "react-hot-toast";
@@ -124,19 +125,55 @@ const Reader = () => {
   const handleAnnotationDialog = useAppStore((s) => s.handleAnnotationDialog);
   const handleBackgroundColor = useAppStore((s) => s.handleBackgroundColor);
   const handleCurrentChapter = useAppStore((s) => s.handleCurrentChapter);
-  // 阅读器界面（菜单、悬浮提示、面板）跟随书页主题而不是界面皮肤：
-  // 否则深色皮肤下选白色书页，菜单与悬浮仍是黑色
+  const [isSeparateElectronWindow, setIsSeparateElectronWindow] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(!!document.fullscreenElement);
   useEffect(() => {
-    const root = document.documentElement;
-    const previous = root.dataset.theme;
-    // 「恢复默认」会把背景清空，此时按界面皮肤取默认色
-    root.dataset.theme = isNightReaderBg(readerBackgroundColor || getReaderBackgroundColor())
-      ? "dark"
-      : "light";
-    return () => {
-      if (previous) root.dataset.theme = previous;
-    };
+    if (isElectron) {
+      const off = window.electronAPI.on("reader-window-state", (state: { isFullScreen: boolean }) =>
+        setIsFullscreen(state.isFullScreen)
+      );
+      window.electronAPI.invoke("reader-window-get-state").then((state: { isSeparateWindow: boolean; isFullScreen: boolean }) => {
+        setIsSeparateElectronWindow(state.isSeparateWindow);
+        setIsFullscreen(state.isFullScreen);
+      });
+      return off;
+    }
+    const update = () => setIsFullscreen(!!document.fullscreenElement);
+    document.addEventListener("fullscreenchange", update);
+    return () => document.removeEventListener("fullscreenchange", update);
+  }, []);
+  useEffect(() => {
+    applySurfaceColor(readerBackgroundColor || getReaderBackgroundColor());
   }, [readerBackgroundColor]);
+
+  // A shelf sync can finish while this book is already open in another renderer.
+  useEffect(() => {
+    if (!currentBook?.key) return;
+    let paper = getReaderBackgroundColor();
+    let ink = ConfigService.getReaderConfig("textColor");
+    let accent = ConfigService.getReaderConfig("themeColor");
+    const onStorage = ({ key }: StorageEvent) => {
+      if (key === "seperateStyleBooks" || key === null) {
+        window.currentBookKey = ConfigService.getAllListConfig("seperateStyleBooks")
+          .includes(currentBook.key) ? currentBook.key : "";
+      } else if (key !== "readerConfig" && key !== "seperateStyleConfig") return;
+      const nextPaper = getReaderBackgroundColor();
+      const nextInk = ConfigService.getReaderConfig("textColor");
+      const nextAccent = ConfigService.getReaderConfig("themeColor");
+      if (accent !== nextAccent) {
+        accent = nextAccent;
+        StyleUtil.applyTheme();
+      }
+      if (paper !== nextPaper || ink !== nextInk) {
+        paper = nextPaper;
+        ink = nextInk;
+        handleBackgroundColor(paper);
+        useAppStore.getState().book.renderBookFunc();
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [currentBook?.key, handleBackgroundColor, readerBackgroundColor]);
 
   const { t } = useTranslation();
   const currentProps = {
@@ -184,7 +221,6 @@ const Reader = () => {
     setState((prev) => ({ ...prev, ...patch }));
   const messageTimerRef = useRef<NodeJS.Timeout | undefined>(undefined);
   const tickTimerRef = useRef<NodeJS.Timeout | undefined>(undefined);
-  const autoShowTimerRef = useRef<NodeJS.Timeout | null>(null);
   const hideQuickButtonsTimerRef = useRef<NodeJS.Timeout | null>(null);
   const hideSideRailTimerRef = useRef<NodeJS.Timeout | null>(null);
   const dialogAnchorIconRef = useRef<HTMLElement | null>(null);
@@ -201,26 +237,29 @@ const Reader = () => {
     typeof ReadingTimeUtil
   > | null>(null);
   if (!readingTimeUtilRef.current) {
+    let closeReply: "reader-close-ready" | "tab-close-ready" | undefined;
     readingTimeUtilRef.current = new ReadingTimeUtil(
       ConfigService,
       isElectron
         ? {
             registerUnloadHandler(callback: () => void): () => void {
               const ipcRenderer = window.electronAPI;
-              // Separate reader window close
-              ipcRenderer.on("before-reader-close", callback);
-              // In-app tab (WebContentsView) close
-              ipcRenderer.on("before-tab-close", callback);
+              const offWindow = ipcRenderer.on("before-reader-close", () => {
+                closeReply = "reader-close-ready";
+                callback();
+              });
+              const offTab = ipcRenderer.on("before-tab-close", () => {
+                closeReply = "tab-close-ready";
+                callback();
+              });
               return () => {
-                ipcRenderer.removeListener("before-reader-close", callback);
-                ipcRenderer.removeListener("before-tab-close", callback);
+                offWindow();
+                offTab();
               };
             },
             onBeforeClose(): void {
-              const ipcRenderer = window.electronAPI;
-              // Reply to whichever close signal is active
-              ipcRenderer.send("reader-close-ready");
-              ipcRenderer.send("tab-close-ready");
+              if (closeReply) window.electronAPI.send(closeReply);
+              closeReply = undefined;
             },
           }
         : {
@@ -412,8 +451,8 @@ const Reader = () => {
     handleDialog: (isOpen: boolean) => void,
     dialogSelector: string
   ) => ({
-    onMouseEnter: (event: React.MouseEvent<HTMLDivElement>) => {
-      dialogAnchorIconRef.current = event.currentTarget;
+    onMouseEnter: ({ currentTarget }: { currentTarget: HTMLElement }) => {
+      dialogAnchorIconRef.current = currentTarget;
       closeSettingDialogs();
       handleDialog(true);
       updateSettingDialogPosition();
@@ -428,10 +467,6 @@ const Reader = () => {
     },
   });
   const showQuickButtons = () => {
-    if (autoShowTimerRef.current) {
-      clearTimeout(autoShowTimerRef.current);
-      autoShowTimerRef.current = null;
-    }
     if (hideQuickButtonsTimerRef.current) {
       clearTimeout(hideQuickButtonsTimerRef.current);
       hideQuickButtonsTimerRef.current = null;
@@ -514,12 +549,10 @@ const Reader = () => {
       let key = url.substring(lastIndexOfSlash + 1, firstIndexOfQuestion);
       if (ConfigService.getAllListConfig("seperateStyleBooks").includes(key)) {
         window.currentBookKey = key;
-        propsRef.current.handleBackgroundColor(
-          ConfigService.getReaderConfig("backgroundColor") || ""
-        );
       } else {
         window.currentBookKey = "";
       }
+      propsRef.current.handleBackgroundColor(getReaderBackgroundColor());
       propsRef.current.handleFetchBooks();
       DatabaseService.getRecord(key, "books").then((book: Book | null) => {
         book = book || JSON.parse(ConfigService.getItem("tempBook") || "{}");
@@ -622,12 +655,6 @@ const Reader = () => {
     );
     window.addEventListener("resize", updateSettingDialogPosition);
 
-    // Show quick buttons briefly after entering the reader
-    updateState({ isNearEdge: true });
-    autoShowTimerRef.current = setTimeout(() => {
-      autoShowTimerRef.current = null;
-      updateState({ isNearEdge: false });
-    }, 1500);
     return () => {
       window.removeEventListener("mousemove", handleMouseMove);
       document.documentElement.removeEventListener(
@@ -650,10 +677,6 @@ const Reader = () => {
       }
       if (tickTimerRef.current) {
         clearInterval(tickTimerRef.current);
-      }
-      if (autoShowTimerRef.current) {
-        clearTimeout(autoShowTimerRef.current);
-        autoShowTimerRef.current = null;
       }
       PANEL_POSITIONS.forEach((position) => {
         cancelEnterReader(position);
@@ -774,8 +797,6 @@ const Reader = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   });
 
-  const isSeparateElectronWindow =
-    isElectron && ConfigService.getReaderConfig("isOpenInMain") !== "yes";
   const isMacOS =
     isElectron && window.electronAPI?.runtime?.platform === "darwin";
   const isUndockedPopupBoxOpen =
@@ -795,7 +816,18 @@ const Reader = () => {
     >
       <Tooltip id="my-tooltip" style={{ zIndex: 25 }} />
       {isSeparateElectronWindow && (
-        <div className="reader-window-drag-region" />
+        <div
+          className="reader-window-drag-region"
+          aria-hidden="true"
+          style={{
+            // Electron hit-tests native drag regions before dispatching mouse events.
+            // Keep the strip physically clear of controls, bookmarks and open panels.
+            left: state.isOpenLeftPanel ? 300 : isMacOS ? 180 : 65,
+            right: Math.max(state.isOpenRightPanel ? 300 : 0,
+              getRightPanelInset(isSettingLocked, isDockedRight, companionInset)
+            ) + (isMacOS ? 15 : 135),
+          }}
+        />
       )}
 
       <div
@@ -810,6 +842,7 @@ const Reader = () => {
         currentDuration={state.currentDuration}
         isMacOS={isMacOS}
         isSeparateElectronWindow={isSeparateElectronWindow}
+        isFullscreen={isFullscreen}
         isSideRailShown={state.isNearRightEdge && !isUndockedPopupBoxOpen}
         showQuickButtons={showQuickButtons}
         hideQuickButtons={hideQuickButtons}

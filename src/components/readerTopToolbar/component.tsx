@@ -12,7 +12,6 @@ import {
   handleFullScreen,
   isReadingRawPDF,
   getRightPanelInset,
-  isPaperLayout,
 } from "../../utils/common";
 import { useAppStore } from "../../store/useAppStore";
 import {
@@ -23,6 +22,7 @@ import {
   isNightReaderBg,
 } from "../../constants/themeList";
 import { toggleNavTab } from "../../utils/reader/mouseEvent";
+import { getReaderBackgroundColor } from "../../utils/reader/readerTheme";
 import WindowControls from "../windowControls";
 import "./readerTopToolbar.css";
 
@@ -32,6 +32,7 @@ export interface ReaderTopToolbarProps {
   currentDuration: number;
   isMacOS: boolean;
   isSeparateElectronWindow: boolean;
+  isFullscreen: boolean;
   showQuickButtons: () => void;
   hideQuickButtons: () => void;
   showSideRail: () => void;
@@ -40,7 +41,7 @@ export interface ReaderTopToolbarProps {
     handleDialog: (isOpen: boolean) => void,
     dialogSelector: string
   ) => {
-    onMouseEnter: (event: React.MouseEvent<HTMLDivElement>) => void;
+    onMouseEnter: (event: { currentTarget: HTMLElement }) => void;
     onMouseLeave: () => void;
   };
   handleAnnotationClick: () => void;
@@ -49,16 +50,10 @@ export interface ReaderTopToolbarProps {
 
 declare var window: any;
 
-const DRAG_REGION_STYLE = { WebkitAppRegion: "drag" } as React.CSSProperties;
-const NO_DRAG_REGION_STYLE = {
-  WebkitAppRegion: "no-drag",
-} as React.CSSProperties;
-
 const ReaderTopToolbar = (props: ReaderTopToolbarProps) => {
   const currentBook = useAppStore((s) => s.book.currentBook);
   const htmlBook = useAppStore((s) => s.reader.htmlBook);
   const readerMode = useAppStore((s) => s.reader.readerMode);
-  const isFitPage = useAppStore((s) => s.reader.isFitPage);
   const readerBackgroundColor = useAppStore((s) => s.reader.backgroundColor);
   const currentChapter = useAppStore((s) => s.reader.currentChapter);
   const renderBookFunc = useAppStore((s) => s.book.renderBookFunc);
@@ -87,19 +82,9 @@ const ReaderTopToolbar = (props: ReaderTopToolbarProps) => {
   const handleHtmlBook = useAppStore((s) => s.handleHtmlBook);
   const { t } = useTranslation();
   const [timeLeft, setTimeLeft] = useState(0);
-  const [isFullscreen, setIsFullscreen] = useState(
-    ConfigService.getReaderConfig("isFullscreen") === "yes"
-  );
+  const { isFullscreen } = props;
   const timeStampRef = useRef(Date.now());
   const speedRef = useRef(30000);
-
-  const handleFullscreenChange = () => {
-    const isNowFullscreen = !!document.fullscreenElement;
-    if (!isNowFullscreen) {
-      ConfigService.setReaderConfig("isFullscreen", "no");
-    }
-    setIsFullscreen(isNowFullscreen);
-  };
 
   const handleDisplayBookmark = async () => {
     const book = useAppStore.getState().book.currentBook;
@@ -126,29 +111,19 @@ const ReaderTopToolbar = (props: ReaderTopToolbarProps) => {
   };
 
   const handleScreen = () => {
-    const entering = ConfigService.getReaderConfig("isFullscreen") !== "yes";
-    entering ? handleFullScreen() : handleExitFullScreen();
-    ConfigService.setReaderConfig("isFullscreen", entering ? "yes" : "no");
-    setIsFullscreen(entering);
+    isFullscreen ? handleExitFullScreen() : handleFullScreen();
   };
 
   const handleExit = async () => {
-    ConfigService.setReaderConfig("isFullscreen", "no");
     handleReadingState(false);
     handleSearch(false);
     window.speechSynthesis && window.speechSynthesis.cancel();
     TTSUtil.pauseAudio();
-    handleExitFullScreen();
-    if (useAppStore.getState().reader.htmlBook) {
-      handleHtmlBook(null);
-    }
     if (isElectron) {
-      if (ConfigService.getReaderConfig("isOpenInMain") === "yes") {
-        window.electronAPI.invoke("exit-tab", "ping");
-      } else {
-        window.electronAPI.invoke("exit-reader", "ping");
-      }
+      await window.electronAPI.invoke("reader-window-close");
     } else {
+      handleExitFullScreen();
+      handleHtmlBook(null);
       ConfigService.setReaderConfig("isFinishWebReading", "yes");
       window.close();
     }
@@ -213,7 +188,6 @@ const ReaderTopToolbar = (props: ReaderTopToolbarProps) => {
   useEffect(() => {
     if (!htmlBook) return;
     const rendition = htmlBook.rendition;
-    document.addEventListener("fullscreenchange", handleFullscreenChange);
     const onPageChanged = async () => {
       speedRef.current = Date.now() - timeStampRef.current;
       timeStampRef.current = Date.now();
@@ -227,35 +201,37 @@ const ReaderTopToolbar = (props: ReaderTopToolbarProps) => {
     };
     rendition.on("page-changed", onPageChanged);
     return () => {
-      document.removeEventListener("fullscreenchange", handleFullscreenChange);
       rendition.off?.("page-changed", onPageChanged);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [htmlBook]);
 
   const [isMoreOpen, setIsMoreOpen] = useState(false);
+  const moreClicked = useRef(false);
+  const closeMore = () => {
+    moreClicked.current = false;
+    setIsMoreOpen(false);
+  };
 
   /** 低频工具聚合进「更多」菜单；点击后在「更多」按钮下方打开原有的设置浮层 */
   const moreRef = useRef<HTMLDivElement | null>(null);
   const openDialog =
     (handleDialog: (isOpen: boolean) => void, selector: string) =>
-    (event: React.MouseEvent<HTMLDivElement>) => {
+    () => {
+      if (!moreRef.current) return;
       const hover = props.handleDialogButtonHover(handleDialog, selector);
       // 浮层定位到「更多」按钮下方
-      hover.onMouseEnter({
-        ...event,
-        currentTarget: moreRef.current || event.currentTarget,
-      } as React.MouseEvent<HTMLDivElement>);
+      hover.onMouseEnter({ currentTarget: moreRef.current });
       // 浮层自身在鼠标移出时收起；鼠标一直没移上去时稍后收起
       window.setTimeout(hover.onMouseLeave, 1500);
     };
   const isTextBook = !!currentBook && !isReadingRawPDF(currentBook);
-  const isNightTheme = isNightReaderBg(readerBackgroundColor);
+  const isNightTheme = isNightReaderBg(readerBackgroundColor || getReaderBackgroundColor());
   const moreItems: {
     key: string;
     icon: string;
     label: string;
-    onClick: (event: React.MouseEvent<HTMLDivElement>) => void;
+    onClick: () => void;
   }[] = [
     // 翻译：所有可读文字的书共用一个入口，PDF 的覆盖/侧边对照在同一个浮层里切换
     ...(currentBook
@@ -332,9 +308,9 @@ const ReaderTopToolbar = (props: ReaderTopToolbarProps) => {
       label: isFullscreen ? "Exit full screen" : "Full screen",
       onClick: () => handleScreen(),
     },
+    { key: "exit", icon: "icon-exit", label: "Exit", onClick: handleExit },
   ];
 
-  const isPaper = isPaperLayout(readerMode, currentBook, isFitPage);
   // 微信读书式日间 / 夜间一键切换
   const handleToggleNightTheme = () => {
     const backgroundColor = isNightTheme ? DAY_BG : NIGHT_BG;
@@ -350,36 +326,44 @@ const ReaderTopToolbar = (props: ReaderTopToolbarProps) => {
     props.isSeparateElectronWindow && !props.isMacOS;
   const showMacWindowControls =
     props.isSeparateElectronWindow && props.isMacOS;
-  // 独立窗口已有窗口关闭按钮，「退出」与之重复；全屏时窗口按钮会隐藏，仍需保留退出入口
-  const showExitButton = !props.isSeparateElectronWindow || isFullscreen;
 
   return (
     <>
       {showMacWindowControls && (
         <div
+          className="reader-hover-controls reader-quick-buttons"
+          onMouseEnter={props.showQuickButtons}
+          onMouseLeave={props.hideQuickButtons}
           style={{
             position: "absolute",
             top: 0,
             left: 15,
-            zIndex: 14,
+            zIndex: 17,
             display: "flex",
-            opacity: props.isNearEdge ? 1 : 0,
-            visibility: props.isNearEdge ? "visible" : "hidden",
-            transition: "opacity 0.3s ease, visibility 0.3s ease",
             color: ConfigService.getReaderConfig("textColor") || "",
           }}
         >
-          <WindowControls t={t} isMacOS={props.isMacOS} />
+          <WindowControls t={t} isMacOS isFullscreen={isFullscreen} toggleFullscreen={handleScreen} />
         </div>
+      )}
+      {!props.isSeparateElectronWindow && (
+        <button
+          type="button"
+          className="reader-exit-button reader-hover-controls"
+          aria-label={t("Exit")}
+          title={t("Exit")}
+          onClick={handleExit}
+        >
+          <span className="icon-exit" aria-hidden="true" />
+        </button>
       )}
       {htmlBook && (
         <div
           style={{
-            ...DRAG_REGION_STYLE,
             position: "absolute",
             top: 0,
             left:
-              props.isMacOS && props.isSeparateElectronWindow ? 125 : 15,
+              showMacWindowControls ? 125 : props.isSeparateElectronWindow ? 15 : 60,
             zIndex: 9,
             height: 28,
             display: "flex",
@@ -390,26 +374,8 @@ const ReaderTopToolbar = (props: ReaderTopToolbarProps) => {
             color: ConfigService.getReaderConfig("textColor") || "",
           }}
         >
-          {showExitButton && (
-            <div
-              className="reader-setting-icon-container"
-              style={props.isNearEdge ? NO_DRAG_REGION_STYLE : undefined}
-              aria-label={t("Exit")}
-              data-tooltip-id="my-tooltip"
-              data-tooltip-content={t("Exit")}
-              onClick={() => {
-                handleExit();
-              }}
-            >
-              <span
-                className="icon-exit reader-setting-icon"
-                style={{ fontSize: 18 }}
-              ></span>
-            </div>
-          )}
           <div
             className="reader-setting-icon-container reader-toolbar-bookmark"
-            style={props.isNearEdge ? NO_DRAG_REGION_STYLE : undefined}
             aria-label={t("Bookmark")}
             data-tooltip-id="my-tooltip"
             data-tooltip-content={t("Bookmark")}
@@ -425,7 +391,6 @@ const ReaderTopToolbar = (props: ReaderTopToolbarProps) => {
           <span
             className="reader-top-toolbar-time"
             style={{
-              ...DRAG_REGION_STYLE,
               height: 28,
               display: "flex",
               alignItems: "center",
@@ -470,7 +435,6 @@ const ReaderTopToolbar = (props: ReaderTopToolbarProps) => {
             "reader-top-title" + (props.isNearEdge ? " visible" : "")
           }
           style={{
-            ...DRAG_REGION_STYLE,
             left: isNavLocked ? 300 : 0,
             right: getRightPanelInset(isSettingLocked, isDockedRight, companionInset),
             color: ConfigService.getReaderConfig("textColor") || "",
@@ -482,8 +446,7 @@ const ReaderTopToolbar = (props: ReaderTopToolbarProps) => {
       <div
         className={
           "reader-quick-buttons reader-side-rail" +
-          (props.isNearEdge || props.isSideRailShown ? " is-active" : "") +
-          (isPaper ? " is-paper" : "")
+          (props.isNearEdge || props.isSideRailShown ? " is-active" : "")
         }
         onMouseEnter={props.showSideRail}
         onMouseLeave={props.hideSideRail}
@@ -580,31 +543,49 @@ const ReaderTopToolbar = (props: ReaderTopToolbarProps) => {
         <div
           ref={moreRef}
           className="reader-setting-icon-container reader-more-container"
-          aria-label={t("More")}
           onMouseEnter={() => setIsMoreOpen(true)}
-          onMouseLeave={() => setIsMoreOpen(false)}
+          onMouseLeave={closeMore}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) closeMore();
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && isMoreOpen) {
+              event.stopPropagation();
+              closeMore();
+              moreRef.current?.querySelector("button")?.focus();
+            }
+          }}
         >
-          <span
-            className="icon-more reader-setting-icon"
-            style={{ fontSize: 19 }}
-          ></span>
+          <button
+            type="button"
+            className="reader-more-trigger"
+            aria-label={t("More")}
+            aria-expanded={isMoreOpen}
+            onClick={() => {
+              moreClicked.current = !moreClicked.current;
+              setIsMoreOpen(moreClicked.current);
+            }}
+          >
+            <span className="icon-more reader-setting-icon" style={{ fontSize: 19 }} />
+          </button>
           {isMoreOpen && (
             <div className="sort-dialog-container reader-more-menu">
               {moreItems.map((item) => (
-                <div
+                <button
+                  type="button"
                   key={item.key}
                   className="reader-more-item"
                   onClick={(event) => {
                     event.stopPropagation();
-                    setIsMoreOpen(false);
-                    item.onClick(event);
+                    closeMore();
+                    item.onClick();
                   }}
                 >
                   <span
                     className={item.icon + " reader-more-item-icon"}
                   ></span>
                   {t(item.label)}
-                </div>
+                </button>
               ))}
             </div>
           )}
@@ -612,7 +593,7 @@ const ReaderTopToolbar = (props: ReaderTopToolbarProps) => {
       </div>
       {showCustomWindowControls && (
         <div
-          className="reader-quick-buttons"
+          className="reader-quick-buttons reader-hover-controls"
           onMouseEnter={props.showQuickButtons}
           onMouseLeave={props.hideQuickButtons}
           style={{
@@ -622,14 +603,13 @@ const ReaderTopToolbar = (props: ReaderTopToolbarProps) => {
               isSettingLocked || isDockedRight || companionInset > 0
                 ? getRightPanelInset(isSettingLocked, isDockedRight, companionInset)
                 : 15,
-            zIndex: 14,
+            zIndex: 17,
             display: "flex",
-            opacity: props.isNearEdge ? 1 : 0,
-            transition: "opacity 0.3s ease, right 0.3s cubic-bezier(0.22, 1, 0.36, 1)",
+            transition: "right 0.3s cubic-bezier(0.22, 1, 0.36, 1)",
             color: ConfigService.getReaderConfig("textColor") || "",
           }}
         >
-          <WindowControls t={t} isMacOS={props.isMacOS} />
+          <WindowControls t={t} isFullscreen={isFullscreen} toggleFullscreen={handleScreen} />
         </div>
       )}
     </>

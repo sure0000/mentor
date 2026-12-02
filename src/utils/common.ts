@@ -412,11 +412,7 @@ export const scrollContents = (chapterTitle: string, chapterHref: string) => {
 };
 export const handleFullScreen = () => {
   if (isElectron) {
-    if (ConfigService.getReaderConfig("isOpenInMain") === "yes") {
-      window.electronAPI.invoke("enter-tab-fullscreen", "ping");
-    } else {
-      window.electronAPI.invoke("enter-fullscreen", "ping");
-    }
+    window.electronAPI.invoke("enter-fullscreen");
   } else {
     const el = document.documentElement as any;
     const requestFS =
@@ -429,11 +425,7 @@ export const handleFullScreen = () => {
 };
 export const handleExitFullScreen = () => {
   if (isElectron) {
-    if (ConfigService.getReaderConfig("isOpenInMain") === "yes") {
-      window.electronAPI.invoke("exit-tab-fullscreen", "ping");
-    } else {
-      window.electronAPI.invoke("exit-fullscreen", "ping");
-    }
+    window.electronAPI.invoke("exit-fullscreen");
   } else {
     const doc = document as any;
     const exitFS =

@@ -91,21 +91,9 @@ const AppearanceSetting = () => {
     ConfigService.setReaderConfig("appSkin", skin);
     syncNativeThemeSource(skin);
 
-    if (
-      skin === "night" ||
-      (ConfigService.getReaderConfig("appSkin") === "system" &&
-        ConfigService.getReaderConfig("isOSNight") === "yes")
-    ) {
-      ConfigService.setReaderConfig("backgroundColor", NIGHT_BG);
-      ConfigService.setReaderConfig("textColor", NIGHT_TEXT);
-    } else if (
-      skin === "light" ||
-      (ConfigService.getReaderConfig("appSkin") === "system" &&
-        ConfigService.getReaderConfig("isOSNight") !== "yes")
-    ) {
-      ConfigService.setReaderConfig("backgroundColor", DAY_BG);
-      ConfigService.setReaderConfig("textColor", DAY_TEXT);
-    }
+    // Following the OS must not sync this device's current light/dark colors as overrides.
+    ConfigService.setReaderConfig("backgroundColor", skin === "system" ? "" : skin === "night" ? NIGHT_BG : DAY_BG);
+    ConfigService.setReaderConfig("textColor", skin === "system" ? "" : skin === "night" ? NIGHT_TEXT : DAY_TEXT);
 
     reloadManager();
   };

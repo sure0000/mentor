@@ -161,15 +161,34 @@ const resolveCustomVoicePlugin = ({ script, scriptSHA256, pluginKey } = {}) => {
 };
 const packageJson = require("./package.json");
 let mainWin;
-let readerWindow;
-let readerWindowList = [];
+const readerWindows = new Set();
+const tabsThatEnteredFullscreen = new WeakSet();
 let dictWindow;
 let transWindow;
 let linkWindow;
 let mainView;
-//multi tab
-// let mainViewList = []
-let readerWindowReadyToClose = false;
+// A loading or unresponsive renderer must not trap the user in the reader.
+const pendingReaderFlushes = new WeakMap();
+const flushBeforeReaderClose = (contents, request, reply) => {
+  if (contents.isDestroyed()) return Promise.resolve();
+  if (pendingReaderFlushes.has(contents)) return pendingReaderFlushes.get(contents);
+  const flushed = new Promise((resolve) => {
+    const ipc = contents.ipc;
+    const finish = () => {
+      clearTimeout(timeout);
+      ipc.removeListener(reply, finish);
+      contents.removeListener("destroyed", finish);
+      resolve();
+    };
+    const timeout = setTimeout(finish, 3000);
+    // Listen on this renderer only: another book may be closing concurrently.
+    ipc.once(reply, finish);
+    contents.once("destroyed", finish);
+    contents.send(request);
+  });
+  pendingReaderFlushes.set(contents, flushed);
+  return flushed;
+};
 let dbConnection = {};
 let syncUtilCache = {};
 let pickerUtilCache = {};
@@ -384,11 +403,20 @@ const getReaderWindowChromeOptions = () => {
 const bindReaderWindowState = (win) => {
   const sendState = (isFullScreen) => {
     if (!win || win.isDestroyed()) return;
-    win.webContents.send("reader-window-state", {
+    const state = {
       isMaximized: win.isMaximized(),
       isFullScreen:
         typeof isFullScreen === "boolean" ? isFullScreen : win.isFullScreen(),
-    });
+    };
+    if (win === mainWin) {
+      for (const view of win.contentView.children) {
+        if (view instanceof WebContentsView && !view.webContents.isDestroyed()) {
+          view.webContents.send("reader-window-state", state);
+        }
+      }
+    } else {
+      win.webContents.send("reader-window-state", state);
+    }
   };
   win.on("maximize", () => sendState());
   win.on("unmaximize", () => sendState());
@@ -562,6 +590,7 @@ const createMainWin = () => {
     delete options.y;
   }
   mainWin = new BrowserWindow({ ...options, show: false });
+  bindReaderWindowState(mainWin);
   hardenAppContents(mainWin.webContents);
   mainWin.once("ready-to-show", () => {
     if (mainWin && !mainWin.isDestroyed()) {
@@ -967,9 +996,7 @@ const createMainWin = () => {
       isAutoFullscreen: isAutoFullscreen || "no",
       isAutoMaximize: isAutoMaximize || "no",
     });
-    if (readerWindow) {
-      readerWindowList.push(readerWindow);
-    }
+    let readerWindow;
     if (isAutoFullscreen === "yes" || isAutoMaximize === "yes") {
       readerWindow = new BrowserWindow({
         ...options,
@@ -1020,16 +1047,17 @@ const createMainWin = () => {
     }
     hardenAppContents(readerWindow.webContents);
     bindReaderWindowState(readerWindow);
-    readerWindowReadyToClose = false;
+    readerWindows.add(readerWindow);
+    readerWindow.once("closed", () => readerWindows.delete(readerWindow));
+    let readerWindowReadyToClose = false;
     readerWindow.on("close", (event) => {
-      // --- Step 1: ask renderer to flush reading-time data first ---
-      if (
-        !readerWindowReadyToClose &&
-        readerWindow &&
-        !readerWindow.isDestroyed()
-      ) {
+      if (!readerWindowReadyToClose) {
         event.preventDefault();
-        readerWindow.webContents.send("before-reader-close");
+        flushBeforeReaderClose(readerWindow.webContents, "before-reader-close", "reader-close-ready").then(() => {
+          if (readerWindowReadyToClose || readerWindow.isDestroyed()) return;
+          readerWindowReadyToClose = true;
+          readerWindow.close();
+        });
         return;
       }
       // --- Step 2: actual close logic (reached after renderer replied) ---
@@ -1062,14 +1090,6 @@ const createMainWin = () => {
         mainWin.webContents.send("reading-finished", {});
       }
     });
-    // Renderer finished flushing reading-time data — proceed with actual close
-    ipcMain.once("reader-close-ready", () => {
-      if (readerWindow && !readerWindow.isDestroyed()) {
-        readerWindowReadyToClose = true;
-        readerWindow.close();
-      }
-    });
-
     event.returnValue = "success";
   });
   ipcMain.handle("generate-tts", async (event, voiceConfig) => {
@@ -1928,9 +1948,11 @@ const createMainWin = () => {
   });
   const getReaderWindowFromEvent = (event) => {
     const win = BrowserWindow.fromWebContents(event.sender);
-    if (!win || win.isDestroyed() || win === mainWin) return null;
-    return win;
+    return readerWindows.has(win) && !win.isDestroyed() ? win : null;
   };
+  const getReaderTab = (event) => mainWin?.contentView.children.find(
+    (view) => view instanceof WebContentsView && view.webContents === event.sender
+  );
   // 无边框窗口收不到 DOM mouseleave，用轮询系统光标位置兜底
   const mouseLeaveWatchers = new Map();
   const stopMouseLeaveWatcher = (webContents) => {
@@ -1992,40 +2014,42 @@ const createMainWin = () => {
     return win.isMaximized();
   });
   ipcMain.handle("reader-window-get-state", (event) => {
-    const win = getReaderWindowFromEvent(event);
+    const separateWindow = getReaderWindowFromEvent(event);
+    const win = separateWindow || (getReaderTab(event) && mainWin);
     return {
+      isSeparateWindow: !!separateWindow,
       isMaximized: !!win && win.isMaximized(),
       isFullScreen: !!win && win.isFullScreen(),
     };
   });
-  ipcMain.handle("reader-window-close", (event) => {
+  const closeReader = async (event) => {
     const win = getReaderWindowFromEvent(event);
-    if (!win) return false;
-    win.close();
+    if (win) {
+      win.close();
+      return true;
+    }
+    const tab = getReaderTab(event);
+    if (!tab) return false;
+    await flushBeforeReaderClose(tab.webContents, "before-tab-close", "tab-close-ready");
+    if (!mainWin || !mainWin.contentView.children.includes(tab)) return false;
+    if (tabsThatEnteredFullscreen.has(tab)) mainWin.setFullScreen(false);
+    mainWin.contentView.removeChildView(tab);
+    if (mainView === tab) {
+      mainView = mainWin.contentView.children.findLast((v) => v instanceof WebContentsView);
+    }
+    if (!tab.webContents.isDestroyed()) tab.webContents.close();
+    (mainView?.webContents || mainWin.webContents).focus();
+    mainWin.webContents.send("reading-finished", {});
     return true;
-  });
+  };
+  ipcMain.handle("reader-window-close", closeReader);
   ipcMain.handle("open-console", (event, arg) => {
     mainWin.webContents.openDevTools();
     event.returnvalue = true;
   });
   ipcMain.handle("reload-reader", (event, arg) => {
-    if (readerWindowList.length > 0) {
-      readerWindowList.forEach((win) => {
-        if (
-          win &&
-          !win.isDestroyed() &&
-          win.webContents.getURL().indexOf(arg.bookKey) > -1
-        ) {
-          win.reload();
-        }
-      });
-    }
-    if (
-      readerWindow &&
-      !readerWindow.isDestroyed() &&
-      readerWindow.webContents.getURL().indexOf(arg.bookKey) > -1
-    ) {
-      readerWindow.reload();
+    for (const win of readerWindows) {
+      if (win.webContents.getURL().includes(arg.bookKey)) win.reload();
     }
   });
   ipcMain.handle("reload-main", (event, arg) => {
@@ -2072,63 +2096,21 @@ const createMainWin = () => {
       mainView.setBounds({ x: 0, y: 0, width: width, height: height });
     }
   });
-  ipcMain.handle("exit-tab", (event, message) => {
-    return new Promise((resolve) => {
-      const doRemoveTab = () => {
-        if (mainWin && mainView) {
-          mainWin.webContents.send("reading-finished", {});
-          mainWin.contentView.removeChildView(mainView);
-        }
-        resolve(undefined);
-      };
-
-      // Ask the tab renderer to flush reading-time data first, then close
-      if (mainView && !mainView.webContents.isDestroyed()) {
-        const timeoutId = setTimeout(() => {
-          // Fallback: if renderer doesn't reply within 3s, close anyway
-          ipcMain.removeListener("tab-close-ready", onTabCloseReady);
-          doRemoveTab();
-        }, 3000);
-        const onTabCloseReady = () => {
-          clearTimeout(timeoutId);
-          doRemoveTab();
-        };
-        ipcMain.once("tab-close-ready", onTabCloseReady);
-        mainView.webContents.send("before-tab-close");
-      } else {
-        doRemoveTab();
-      }
-    });
-  });
-  ipcMain.handle("enter-tab-fullscreen", () => {
-    if (mainWin && mainView) {
-      mainWin.setFullScreen(true);
-      console.info("enter full");
-    }
-  });
-  ipcMain.handle("exit-tab-fullscreen", () => {
-    if (mainWin && mainView) {
-      mainWin.setFullScreen(false);
-      console.info("exit full");
-    }
-  });
-  ipcMain.handle("enter-fullscreen", () => {
-    if (readerWindow) {
-      readerWindow.setFullScreen(true);
-      console.info("enter full");
-    }
-  });
-  ipcMain.handle("exit-fullscreen", () => {
-    if (readerWindow && !readerWindow.isDestroyed()) {
-      readerWindow.setFullScreen(false);
-      console.info("exit full");
-    }
-  });
-  ipcMain.handle("exit-reader", () => {
-    if (readerWindow && !readerWindow.isDestroyed()) {
-      readerWindow.close();
-    }
-  });
+  ipcMain.handle("exit-tab", closeReader);
+  ipcMain.handle("exit-reader", closeReader);
+  const setReaderFullscreen = (event, fullscreen) => {
+    const tab = getReaderTab(event);
+    if (tab && fullscreen && !mainWin.isFullScreen()) tabsThatEnteredFullscreen.add(tab);
+    if (tab && !fullscreen) tabsThatEnteredFullscreen.delete(tab);
+    const win = getReaderWindowFromEvent(event) || (tab && mainWin);
+    win?.setFullScreen(fullscreen);
+  };
+  for (const channel of ["enter-fullscreen", "enter-tab-fullscreen"]) {
+    ipcMain.handle(channel, (event) => setReaderFullscreen(event, true));
+  }
+  for (const channel of ["exit-fullscreen", "exit-tab-fullscreen"]) {
+    ipcMain.handle(channel, (event) => setReaderFullscreen(event, false));
+  }
   ipcMain.handle("open-url", async (event, config) => {
     if (config.type === "dict") {
       if (!dictWindow || dictWindow.isDestroyed()) {

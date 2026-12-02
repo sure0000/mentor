@@ -103,6 +103,11 @@ export function generateThemeCSS(color: string): string {
   const { r, g, b } = parseColor(color);
 
   return [
+    `:root[data-theme] {
+  --brand: rgb(${r}, ${g}, ${b});
+  --brand-hover: color-mix(in srgb, var(--brand) 85%, var(--shelf-title));
+  --brand-soft: rgba(${r}, ${g}, ${b}, 0.14);
+}`,
     `${BG_SOLID_SELECTORS.join(",\n")} {\n  background-color: rgba(${r}, ${g}, ${b}, 1) !important;\n}`,
     `${TEXT_080_SELECTORS.join(",\n")} {\n  color: rgba(${r}, ${g}, ${b}, 0.8) !important;\n}`,
     `${TEXT_SOLID_SELECTORS.join(",\n")} {\n  color: rgba(${r}, ${g}, ${b}, 1) !important;\n}`,

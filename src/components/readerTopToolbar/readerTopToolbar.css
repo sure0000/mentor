@@ -1,5 +1,40 @@
-.reader-more-container {
-  position: relative;
+.reader-hover-controls {
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.viewer.quick-buttons-shown .reader-hover-controls,
+.reader-hover-controls:hover,
+.reader-hover-controls:has(:focus-visible),
+.reader-hover-controls:focus-visible {
+  opacity: 1;
+}
+.viewer:has(.reader-hover-controls:hover) .header-container {
+  opacity: 0;
+}
+.reader-exit-button {
+  position: absolute;
+  top: 10px;
+  left: 15px;
+  z-index: 17;
+  width: 34px;
+  height: 30px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--panel-bg);
+  color: var(--text-color);
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+.reader-more-trigger, .reader-more-item {
+  width: 100%;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+}
+.reader-more-trigger {
+  height: 100%;
+  cursor: pointer;
 }
 .reader-more-menu {
   position: absolute;
@@ -54,21 +89,15 @@
     box-shadow 0.3s ease;
 }
 .reader-side-rail.is-active,
-.reader-side-rail.is-paper {
+.reader-side-rail:has(:focus-visible) {
   pointer-events: auto;
 }
-.reader-side-rail.is-active {
+.reader-side-rail.is-active, .reader-side-rail:has(:focus-visible) {
   opacity: 1;
   background-color: var(--rail-bg, var(--panel-bg));
   box-shadow:
     0 0 0 1px rgba(0, 0, 0, 0.04),
     0 4px 16px rgba(0, 0, 0, 0.1);
-}
-.reader-side-rail.is-paper:not(.is-active) {
-  opacity: 0.45;
-}
-.reader-side-rail.is-paper:hover {
-  opacity: 1;
 }
 .reader-side-rail .reader-setting-icon-container {
   float: none;
@@ -103,18 +132,17 @@
   top: 50%;
   right: calc(100% + 12px);
   transform: translateY(-50%);
-  /* .sort-dialog-container 自带 overflow: hidden，会把下面的 ::after 桥裁掉，
-     导致鼠标穿过菜单与按钮之间的空隙时触发 mouseleave、菜单立即关闭 */
-  overflow: visible;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
 }
-/* invisible bridge so the menu stays open while moving the pointer over */
-.reader-side-rail .reader-more-menu::after {
+/* Keep the trigger hovered across the rail padding and menu gap. */
+.reader-more-container:has(.reader-more-menu)::after {
   content: "";
   position: absolute;
   top: 0;
   bottom: 0;
-  right: -14px;
-  width: 14px;
+  right: calc(100% - 7px);
+  width: 20px;
 }
 
 /* WeRead-like centered "书名 · 章节" title in the top bar */

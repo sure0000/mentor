@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { loadWantedBooks, removeStartedBook, toggleWantedBook, type WantedBook } from "../utils/storage/wantToRead";
-import { DAY_BG, NIGHT_BG } from "../constants/themeList";
+import { getReaderBackgroundColor } from "../utils/reader/readerTheme";
 import BookModel from "../models/Book";
 import PluginModel from "../models/Plugin";
 import NoteModel from "../models/Note";
@@ -111,13 +111,7 @@ const initialReader = {
   currentChapter: "",
   currentChapterIndex: 0,
   highlight: highlightUtil.getNoteHighlightValue() as HighlightValue,
-  backgroundColor: ConfigService.getReaderConfig("backgroundColor")
-    ? ConfigService.getReaderConfig("backgroundColor")
-    : ConfigService.getReaderConfig("appSkin") === "night" ||
-        (ConfigService.getReaderConfig("appSkin") === "system" &&
-          ConfigService.getReaderConfig("isOSNight") === "yes")
-      ? NIGHT_BG
-      : DAY_BG,
+  backgroundColor: getReaderBackgroundColor(),
   noteKey: "",
   originalText: "",
   originalSentence: "",

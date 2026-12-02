@@ -8,7 +8,10 @@ import {
 import { ConfigService } from "../../assets/lib/kookit-extra-browser.min";
 import packageJson from "../../../package.json";
 import FontUtil from "../file/fontUtil";
+import { parseColorInput } from "../common";
+import { getReaderBackgroundColor } from "./readerTheme";
 import {
+  isNightReaderBg,
   legacyThemeColorMap,
   SERIF_FONT_STACK,
 } from "../../constants/themeList";
@@ -108,12 +111,17 @@ export const initTheme = () => {
 };
 export const applyAppSkin = () => {
   syncNativeThemeSource(ConfigService.getReaderConfig("appSkin"));
+  return applySurfaceColor(getReaderBackgroundColor());
+};
 
-  const isNightSkin =
-    ConfigService.getReaderConfig("appSkin") === "night" ||
-    (ConfigService.getReaderConfig("appSkin") === "system" &&
-      ConfigService.getReaderConfig("isOSNight") === "yes");
-  document.documentElement.dataset.theme = isNightSkin ? "dark" : "light";
+// The shelf uses the global paper; a reader can supply its book-specific paper.
+export const applySurfaceColor = (background: string) => {
+  const root = document.documentElement;
+  const color = parseColorInput(background) || "";
+  root.dataset.theme = isNightReaderBg(color) ? "dark" : "light";
+  root.style.setProperty("--shelf-bg", color);
+  root.style.setProperty("--app-bg", color);
+  return background;
 };
 export const initSystemFont = async () => {
   await applyCustomSystemFont();
