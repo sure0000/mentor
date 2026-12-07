@@ -1,4 +1,5 @@
 import type { BookSource } from "../../constants/bookSourceList";
+import { classicTitleAliases } from "../../constants/classicTitleAliases";
 import { supportedFormats } from "../common";
 import { fetchWithPolicy } from "./http";
 import { ACQUISITION_RELS, DOWNLOAD_TYPES, fetchOPDSFeed } from "./opds";
@@ -144,6 +145,15 @@ const mainTitle = (title: string): string =>
   title.split(/[:;：；(（[【,，—–-]/)[0] || title;
 
 /**
+ * 去掉括号、冒号后的册数、版本说明，如「三国演义（全二册）」「三国演义 : 大字本」。
+ * 书源接口按字面检索，带这些后缀时一本都搜不到。只剩不到两个字时保留原书名。
+ */
+export const stripTitleSuffix = (title: string): string => {
+  const main = mainTitle(title).trim();
+  return main.length >= 2 ? main : title.trim();
+};
+
+/**
  * 判断书源里的书名是否对应豆瓣上的书：任一候选书名的主标题与结果主标题互相包含即视为同一本。
  */
 export const isTitleMatch = (resultTitle: string, queries: string[]): boolean => {
@@ -155,6 +165,40 @@ export const isTitleMatch = (resultTitle: string, queries: string[]): boolean =>
     if (query.length < 2) return false;
     return result === query || result.includes(query) || query.includes(result);
   });
+};
+
+// 豆瓣书名是简体，Gutenberg、Internet Archive、书格、ctext 的古籍多以繁体著录，
+// 按字面检索时简体书名搜不到。字典约 1MB，只在书名含汉字时按需加载。
+let toTraditional: Promise<(text: string) => string> | null = null;
+
+/** 为含汉字的书名追加繁体写法，原书名排在前面；字典加载失败时原样返回 */
+export const withTraditionalVariants = async (
+  queries: string[]
+): Promise<string[]> => {
+  if (!queries.some((q) => /\p{Script=Han}/u.test(q))) return queries;
+  try {
+    toTraditional ??= import("opencc-js/cn2t").then(({ Converter }) =>
+      Converter({ from: "cn", to: "t" })
+    );
+    const convert = await toTraditional;
+    return Array.from(new Set([...queries, ...queries.map(convert)]));
+  } catch (err) {
+    toTraditional = null;
+    console.error("load opencc failed", err);
+    return queries;
+  }
+};
+
+/**
+ * 书名命中古典名著别名表时，在候选末尾追加该书的其他书名。按主标题比对，
+ * 「三国演义（全二册）」也能命中。原有候选保持在前，书源搜够结果就会停下。
+ */
+export const withClassicAliases = (queries: string[]): string[] => {
+  const keys = new Set(queries.map((q) => normalizeTitle(stripTitleSuffix(q))));
+  const aliases = classicTitleAliases
+    .filter((group) => group.some((name) => keys.has(normalizeTitle(name))))
+    .flat();
+  return Array.from(new Set([...queries, ...aliases]));
 };
 
 export const buildWebSearchUrl = (source: BookSource, query: string): string =>
@@ -281,11 +325,23 @@ const searchByQueries = async (
 
 const SEARCH_LIMIT = 20;
 
-// 两个网站的搜索都可能包含评论、图咏等相关书；只接受同名书（允许副标题不同）。
+// 网站搜索都可能包含评论、图咏等相关书；只接受同名书（允许副标题不同）。
 const matchesWebsiteTitle = (title: string, queries: string[]) => {
   const key = (s: string) => normalizeTitle(s.split(/[:：;；]/)[0]);
   const result = key(title);
   return !!result && queries.some((query) => result === key(query));
+};
+
+// 书格收的是古籍刻本，书名前常带刊刻、批评、版式等修饰，如「新刻全像水浒传」
+// 「李卓吾先生批评西游记」「新镌通俗演义三国志传」，括号里是版本说明。
+// 去掉括号后与候选书名相同，或以候选书名结尾都算同一本。候选书名至少两个字，
+// 避免「经」「书」这类单字结尾误命中；《史记菁华录》这类以书名开头的选本、注本不算。
+export const matchesShugeTitle = (title: string, queries: string[]) => {
+  const result = normalizeTitle(title.split(/[（(]/)[0]);
+  return !!result && queries.some((query) => {
+    const key = normalizeTitle(stripTitleSuffix(query));
+    return key.length >= 2 && result.endsWith(key);
+  });
 };
 
 interface ShugeResult {
@@ -307,7 +363,7 @@ const searchWebsiteEditions = async (
   if (source.type === "shuge") {
     if (!Array.isArray(data)) throw new Error("Invalid Shuge search response");
     return (data as ShugeResult[]).flatMap(({ id, title, url }) =>
-      title && matchesWebsiteTitle(title, queries) &&
+      title && matchesShugeTitle(title, queries) &&
       /^https:\/\/www\.shuge\.org\/view\/[\w%-]+\/?$/.test(url)
         ? [{ id: `shuge-${id}`, title, author: "", websiteUrl: url, coverUrl: "", detailUrl: "", entry: null }]
         : []
@@ -324,6 +380,37 @@ const searchWebsiteEditions = async (
       coverUrl: "", detailUrl: "", entry: null,
     }];
   });
+};
+
+interface CtextBook {
+  title?: string;
+  urn?: string;
+}
+
+/**
+ * ctext 书名检索结果转成跳转网页的条目。精校本 URN 形如 ctp:shiji，网页是 /shiji；
+ * 维基扫描本形如 ctp:wb948371，网页是 wiki.pl?res=948371。只收同名书，不收《後紅樓夢》等续作。
+ */
+export const parseCtextSearch = (
+  data: unknown,
+  queries: string[]
+): StoreBook[] => {
+  const books = (data as { books?: CtextBook[] })?.books;
+  if (!Array.isArray(books)) throw new Error("Invalid ctext search response");
+  return books
+    .flatMap(({ title, urn }) => {
+      const path = urn?.match(/^ctp:([a-z0-9-]+)$/)?.[1];
+      if (!title || !path || !matchesWebsiteTitle(title, queries)) return [];
+      const res = path.match(/^wb(\d+)$/)?.[1];
+      const websiteUrl = res
+        ? `https://ctext.org/wiki.pl?if=gb&res=${res}`
+        : `https://ctext.org/${path}/zh`;
+      return [{
+        id: `ctext-${path}`, title, author: "", websiteUrl,
+        coverUrl: "", detailUrl: "", entry: null,
+      }];
+    })
+    .slice(0, MAX_MATCHES_PER_SOURCE);
 };
 
 // 维基文库没有 OPDS，用 MediaWiki 接口找篇目，再由 ws-export 导出整本 EPUB
@@ -416,16 +503,19 @@ export const parseWikisourceSearch = (
 
 const ARCHIVE_METADATA = "https://archive.org/metadata/";
 
-// 只查图书馆扫描和 Gutenberg 馆藏，排除仅供借阅的在版书与用户自行上传的内容
+// 图书馆扫描、Gutenberg 馆藏，加上标了公版标记（CC PDM / CC0）的条目；排除仅供借阅的在版书。
+// 中国国家图书馆善本（national-library-china-rare-books）是馆方上传的古籍扫描，按册分条目。
 const ARCHIVE_FILTER =
-  "mediatype:texts AND collection:(gutenberg OR americana OR europeanlibraries OR toronto)" +
+  "mediatype:texts AND (collection:(gutenberg OR americana OR europeanlibraries OR toronto" +
+  " OR national-library-china-rare-books) OR licenseurl:*publicdomain*)" +
   " AND NOT collection:(inlibrary OR printdisabled)";
 
 export const buildArchiveSearchUrl = (query: string): string => {
   // 去掉会破坏检索语法的标点，只保留文字
   const words = query.replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   const params = new URLSearchParams({
-    q: `title:(${words}) AND ${ARCHIVE_FILTER}`,
+    // 短语匹配，避免「史記」命中《廿二史劄記》这类只含其中几个字的书
+    q: `title:("${words}") AND ${ARCHIVE_FILTER}`,
     rows: String(SEARCH_LIMIT),
     output: "json",
   });
@@ -441,13 +531,60 @@ interface ArchiveDoc {
   creator?: string | string[];
 }
 
+// 古籍扫描按册上传，书名形如「史記 一百三十卷 第23冊」
+const ARCHIVE_VOLUME = /\s*第\s*([0-9０-９一二三四五六七八九十百〇零]+)\s*[冊册]\s*$/u;
+const CHINESE_DIGITS = "〇一二三四五六七八九";
+
+/** 册号转数字，「十二」「一百零三」等也能识别；认不出的排在最后 */
+const parseVolumeNumber = (text: string): number => {
+  const ascii = text.normalize("NFKC");
+  if (/^\d+$/.test(ascii)) return Number(ascii);
+  let total = 0;
+  let digit = 0;
+  for (const ch of text) {
+    const value = CHINESE_DIGITS.indexOf(ch);
+    if (value >= 0) digit = value;
+    else if (ch === "零") digit = 0;
+    else if (ch === "十" || ch === "百") {
+      total += (digit || 1) * (ch === "十" ? 10 : 100);
+      digit = 0;
+    } else return Infinity;
+  }
+  return total + digit || Infinity;
+};
+
+/** 同一部书的多册只保留册号最小的一册，占用一个结果位置；其余条目保持原顺序 */
+const mergeArchiveVolumes = (docs: ArchiveDoc[]): ArchiveDoc[] => {
+  const firstVolume = new Map<string, { doc: ArchiveDoc; volume: number }>();
+  const result: (ArchiveDoc | string)[] = [];
+  for (const doc of docs) {
+    const match = doc.title?.match(ARCHIVE_VOLUME);
+    if (!match || !doc.title) {
+      result.push(doc);
+      continue;
+    }
+    const key = normalizeTitle(doc.title.slice(0, match.index));
+    const volume = parseVolumeNumber(match[1]);
+    const seen = firstVolume.get(key);
+    if (!seen) {
+      firstVolume.set(key, { doc, volume });
+      result.push(key);
+    } else if (volume < seen.volume) {
+      firstVolume.set(key, { doc, volume });
+    }
+  }
+  return result.map((item) =>
+    typeof item === "string" ? firstVolume.get(item)!.doc : item
+  );
+};
+
 export const parseArchiveSearch = (
   data: unknown,
   queries: string[]
 ): StoreBook[] => {
   const docs =
     (data as { response?: { docs?: ArchiveDoc[] } })?.response?.docs || [];
-  return docs
+  return mergeArchiveVolumes(docs)
     .flatMap((doc) => {
       if (!doc.identifier || !doc.title || !isTitleMatch(doc.title, queries))
         return [];
@@ -468,9 +605,21 @@ export const parseArchiveSearch = (
 interface ArchiveFile {
   name?: string;
   private?: string;
+  // original 是上传的原件，derivative 是 Archive 自动生成的 OCR 等派生文件
+  source?: string;
+  // 字节数，元数据里是字符串
+  size?: string;
 }
 
-/** 文件名不固定，需从元数据的文件清单里取；加密或受限文件不可下载 */
+// 整本书会一次读进内存再导入，几百 MB 的扫描件不提供直接下载，用户可到网站上查看
+export const ARCHIVE_MAX_FILE_BYTES = 200 * 1024 * 1024;
+
+const formatFileSize = (bytes: number) =>
+  bytes >= 1024 * 1024
+    ? `${(bytes / 1024 / 1024).toFixed(1)} MB`
+    : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+
+/** 文件名不固定，需从元数据的文件清单里取；加密、受限或过大的文件不可下载，原件优先 */
 export const parseArchiveFiles = (data: unknown): OPDSLink[] => {
   const { metadata, files } = (data || {}) as {
     metadata?: { identifier?: string; "access-restricted-item"?: string };
@@ -479,20 +628,24 @@ export const parseArchiveFiles = (data: unknown): OPDSLink[] => {
   const id = metadata?.identifier;
   if (!id || metadata?.["access-restricted-item"] === "true") return [];
   const pick = (ext: string, type: string): OPDSLink[] => {
-    const file = files?.find(
-      (f) =>
-        f.name?.toLowerCase().endsWith("." + ext) &&
-        f.private !== "true" &&
-        !/_(lcp|encrypted|text)\.\w+$/i.test(f.name)
-    );
+    const file = (files || [])
+      .filter(
+        (f) =>
+          f.name?.toLowerCase().endsWith("." + ext) &&
+          f.private !== "true" &&
+          !/_(lcp|encrypted|text)\.\w+$/i.test(f.name) &&
+          !(Number(f.size) > ARCHIVE_MAX_FILE_BYTES)
+      )
+      .sort((a, b) => Number(b.source === "original") - Number(a.source === "original"))[0];
     if (!file?.name) return [];
     const path = file.name.split("/").map(encodeURIComponent).join("/");
+    const size = Number(file.size);
     return [
       {
         href: `https://archive.org/download/${encodeURIComponent(id)}/${path}`,
         type,
         rel: "http://opds-spec.org/acquisition/open-access",
-        title: ext.toUpperCase(),
+        title: ext.toUpperCase() + (size > 0 ? ` · ${formatFileSize(size)}` : ""),
       },
     ];
   };
@@ -537,6 +690,9 @@ export const findInSource = async (
     }
     if (source.type === "shuge" || source.type === "googlebooks") {
       return searchWebsiteEditions(source, query, queries);
+    }
+    if (source.type === "ctext") {
+      return parseCtextSearch(await fetchJson(buildSearchUrl(source, query)), queries);
     }
     if (source.type === "wikisource") {
       const lang = source.lang || "en";

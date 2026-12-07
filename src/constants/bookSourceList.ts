@@ -13,7 +13,15 @@ export interface BookSource {
   id: string;
   // 书源名称是专有名词，不做翻译
   name: string;
-  type: "opds" | "openstax" | "wikisource" | "archive" | "shuge" | "googlebooks" | "zlibrary";
+  type:
+    | "opds"
+    | "openstax"
+    | "wikisource"
+    | "archive"
+    | "shuge"
+    | "ctext"
+    | "googlebooks"
+    | "zlibrary";
   homepage: string;
   categories: BookSourceCategory[];
   // 搜索 URL 模板，{searchTerms} 会被替换为关键词
@@ -53,6 +61,18 @@ export const bookSourceList: BookSource[] = [
     categories: [{ title: "Classics", url: "https://www.shuge.org" }],
     searchTemplate: "https://www.shuge.org/wp-json/wp/v2/search?subtype=portfolio&per_page=20&_fields=id,title,url&search={searchTerms}",
     webSearchTemplate: "https://www.shuge.org/?s={searchTerms}",
+  },
+  {
+    // 中国哲学书电子化计划：先秦两汉典籍与历代古籍。全文接口需付费订阅，
+    // 这里只用免登录的书名检索，命中后跳转网页阅读
+    id: "ctext",
+    name: "ctext.org",
+    type: "ctext",
+    homepage: "https://ctext.org",
+    categories: [{ title: "Classics", url: "https://ctext.org" }],
+    searchTemplate: "https://api.ctext.org/searchtexts?title={searchTerms}",
+    webSearchTemplate:
+      "https://ctext.org/searchbooks.pl?if=gb&searchu={searchTerms}",
   },
   {
     id: "googlebooks",

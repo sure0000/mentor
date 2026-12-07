@@ -54,6 +54,10 @@ export default defineConfig(({ command }) => ({
           if (id.includes("assets/lib/kookit")) {
             return "kookit";
           }
+          // 简繁字典约 1MB，只在书城检索中文书名时按需加载，不并入 vendor
+          if (id.includes("node_modules/opencc-js")) {
+            return "opencc";
+          }
           if (id.includes("node_modules")) {
             return "vendor";
           }

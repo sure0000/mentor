@@ -4,17 +4,22 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("../common", () => ({ supportedFormats: [".epub", ".mobi"] }));
 import { bookSourceList } from "../../constants/bookSourceList";
 import {
+  ARCHIVE_MAX_FILE_BYTES,
   buildArchiveSearchUrl,
   buildSearchUrl,
   findInSource,
   isTitleMatch,
+  matchesShugeTitle,
   matchOpenStax,
   parseArchiveFiles,
   parseArchiveSearch,
   parseWikisourceSearch,
   resolveDownloadLinks,
+  stripTitleSuffix,
   toStoreBook,
   toStoreBookDetail,
+  withClassicAliases,
+  withTraditionalVariants,
 } from "./bookStore";
 import { downloadOPDSFile } from "./opds";
 import type { OPDSEntry, OPDSLink } from "./opds";
@@ -237,8 +242,10 @@ describe("bookStore", () => {
 
   it("Internet Archive 只查公版馆藏并从文件清单取下载链接", () => {
     const q = new URL(buildArchiveSearchUrl('Dune: "Part" (1)')).searchParams.get("q");
-    expect(q).toContain("title:(Dune Part 1) AND");
+    expect(q).toContain('title:("Dune Part 1") AND');
     expect(q).toContain("NOT collection:(inlibrary OR printdisabled)");
+    expect(q).toContain("national-library-china-rare-books");
+    expect(q).toContain("OR licenseurl:*publicdomain*)");
     const found = parseArchiveSearch(
       { response: { docs: [{ identifier: "a1", title: "Frankenstein", creator: ["Shelley"] }, { identifier: "b", title: "Other" }] } },
       ["Frankenstein"]
@@ -249,6 +256,33 @@ describe("bookStore", () => {
       "https://archive.org/download/a1/my%20book.epub",
     ]);
     expect(parseArchiveFiles({ metadata: { identifier: "a1", "access-restricted-item": "true" }, files })).toEqual([]);
+  });
+
+  it("Internet Archive 古籍多册只保留册号最小的一册", () => {
+    const docs = [
+      { identifier: "v23", title: "史記 一百三十卷 第23冊" },
+      { identifier: "pg", title: "史記" },
+      { identifier: "v十二", title: "史記 一百三十卷 第十二冊" },
+      { identifier: "v3", title: "史記 一百三十卷 第3冊" },
+      { identifier: "other", title: "史記 八十卷 第1冊" },
+    ];
+    expect(parseArchiveSearch({ response: { docs } }, ["史記"]).map((b) => b.id)).toEqual([
+      "archive-v3", "archive-pg", "archive-other",
+    ]);
+  });
+
+  it("Internet Archive 优先取原件，跳过超过大小上限的文件", () => {
+    const big = String(ARCHIVE_MAX_FILE_BYTES + 1);
+    const files = [
+      { name: "scan.epub", source: "derivative", size: "1000" },
+      { name: "book.epub", source: "original", size: String(3 * 1024 * 1024) },
+      { name: "huge.pdf", source: "original", size: big },
+      { name: "small.pdf", source: "derivative" },
+    ];
+    expect(parseArchiveFiles({ metadata: { identifier: "a1" }, files })).toMatchObject([
+      { href: "https://archive.org/download/a1/book.epub", title: "EPUB · 3.0 MB" },
+      { href: "https://archive.org/download/a1/small.pdf", title: "PDF" },
+    ]);
   });
 
   it("维基文库接口不认识 varianttitles 时退回普通检索", async () => {
@@ -284,6 +318,19 @@ describe("bookStore", () => {
     vi.unstubAllGlobals();
   });
 
+  it("书格接受带刊刻、批评修饰和版本说明的刻本书名，不收图咏、选本", () => {
+    const match = (title: string, queries: string[]) => matchesShugeTitle(title, queries);
+    expect(match("新刻全像水浒传", ["水浒传"])).toBe(true);
+    expect(match("李卓吾先生批评西游记", ["西游记"])).toBe(true);
+    expect(match("资治通鉴（吴勉学刊本）", ["资治通鉴"])).toBe(true);
+    expect(match("毛诗（仿宋相台五经本）", ["诗经", "毛诗"])).toBe(true);
+    expect(match("新镌通俗演义三国志传", ["三国演义（全二册）", "三国志传"])).toBe(true);
+    expect(match("红楼梦图咏", ["红楼梦"])).toBe(false);
+    expect(match("史记菁华录", ["史记"])).toBe(false);
+    expect(match("水浒全图", ["水浒传"])).toBe(false);
+    expect(match("孝经", ["经"])).toBe(false);
+  });
+
   it("书格匹配作品书页，不把相关作品、外站地址或书页当下载", async () => {
     const source = bookSourceList.find((s) => s.id === "shuge")!;
     const url = "https://www.shuge.org/view/hong_lou_meng/";
@@ -313,6 +360,50 @@ describe("bookStore", () => {
       expect(await findInSource(source, ["Dune"])).toMatchObject([{
         author: "Frank Herbert", websiteUrl: "https://books.google.com/books?id=ALL_PAGES&printsec=frontcover",
       }]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("古典名著追加别名，带册数后缀的书名也能命中；其他书不变", () => {
+    expect(withClassicAliases(["三国演义（全二册）"])).toEqual([
+      "三国演义（全二册）", "三国演义", "三国志演义", "三国志通俗演义", "三国志传",
+    ]);
+    expect(withClassicAliases(["石头记"])).toEqual(["石头记", "红楼梦"]);
+    expect(withClassicAliases(["Dune", "三体"])).toEqual(["Dune", "三体"]);
+  });
+
+  it("去掉书名里的册数、版本等后缀，过短时保留原书名", () => {
+    expect(stripTitleSuffix("三国演义（全二册）")).toBe("三国演义");
+    expect(stripTitleSuffix("三国演义（上下） : 三国演义大字本")).toBe("三国演义");
+    expect(stripTitleSuffix("Dune: Part One")).toBe("Dune");
+    expect(stripTitleSuffix("红楼梦")).toBe("红楼梦");
+    expect(stripTitleSuffix("X（新版）")).toBe("X（新版）");
+  });
+
+  it("中文书名追加繁体写法，原书名在前；外文书名不变", async () => {
+    expect(await withTraditionalVariants(["红楼梦", "Dream of the Red Chamber"])).toEqual([
+      "红楼梦", "Dream of the Red Chamber", "紅樓夢",
+    ]);
+    expect(await withTraditionalVariants(["儒林外史"])).toEqual(["儒林外史"]);
+    expect(await withTraditionalVariants(["Dune"])).toEqual(["Dune"]);
+  });
+
+  it("ctext 只收同名书，精校本和维基本分别跳到对应网页", async () => {
+    const source = bookSourceList.find((s) => s.id === "ctext")!;
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ books: [
+      { title: "史記", urn: "ctp:shiji" },
+      { title: "史記正義", urn: "ctp:wb710475" },
+      { title: "史記", urn: "ctp:wb948371" },
+      { title: "史記", urn: "ctp:shiji/wu-di-ben-ji" },
+    ] })));
+    try {
+      const books = await findInSource(source, ["史记", "史記"]);
+      expect(books.map((b) => b.websiteUrl)).toEqual([
+        "https://ctext.org/shiji/zh",
+        "https://ctext.org/wiki.pl?if=gb&res=948371",
+      ]);
+      expect(await resolveDownloadLinks(books[0])).toEqual([]);
     } finally {
       vi.unstubAllGlobals();
     }

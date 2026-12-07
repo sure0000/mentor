@@ -6048,6 +6048,11 @@ open@^11.0.0:
     powershell-utils "^0.2.1"
     wsl-utils "^1.0.0"
 
+opencc-js@^1.4.2:
+  version "1.4.2"
+  resolved "https://registry.yarnpkg.com/opencc-js/-/opencc-js-1.4.2.tgz#37d29f577df1b6a582a89831523c96ffac089232"
+  integrity sha512-EdcspgdROiCCZDM+jZR6Pa670xW+EW2QhctPBQ8gRjg6lrx4IHEl+2s+kt5izk/TkxVRgdWuFgaGkaEdIUfdaw==
+
 option@~0.2.1:
   version "0.2.4"
   resolved "https://registry.yarnpkg.com/option/-/option-0.2.4.tgz#fd475cdf98dcabb3cb397a3ba5284feb45edbfe4"

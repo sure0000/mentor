@@ -1,7 +1,7 @@
 {
   "name": "mentor",
   "main": "main.js",
-  "version": "1.0.10",
+  "version": "1.0.11",
   "description": "Mentor — an AI reading companion that helps you understand books in depth",
   "author": {
     "name": "Mentor"
@@ -46,6 +46,7 @@
     "megajs": "^1.3.9",
     "mhtml2html": "^3.0.0",
     "node-machine-id": "^1.1.12",
+    "opencc-js": "^1.4.2",
     "qs": "^6.11.2",
     "rangy": "1.3.0",
     "react-hot-toast": "^2.6.1",

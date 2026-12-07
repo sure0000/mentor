@@ -21,6 +21,9 @@ import {
   buildWebSearchUrl,
   findInSource,
   resolveDownloadLinks,
+  stripTitleSuffix,
+  withClassicAliases,
+  withTraditionalVariants,
 } from "../../utils/request/bookStore";
 import type { StoreBook } from "../../utils/request/bookStore";
 import {
@@ -181,12 +184,13 @@ const RatingLine = ({
   );
 };
 
-// 豆瓣书名常带中文副标题，书源多为外文原版；用原作名、主标题等多个候选去搜
+// 豆瓣书名常带中文副标题、册数，书源多为外文原版；用原作名、主标题等多个候选去搜。
+// 去掉后缀的主标题排在原书名前面，搜够结果就会停下，先用最可能命中的写法
 const getSearchQueries = (book: DoubanBook, detail: DoubanDetail) => {
-  const candidates = [detail.originalTitle, detail.title, book.title];
-  return Array.from(
-    new Set(candidates.map((c) => c.trim()).filter(Boolean))
+  const candidates = [detail.originalTitle, detail.title, book.title].flatMap(
+    (c) => [stripTitleSuffix(c), c.trim()]
   );
+  return Array.from(new Set(candidates.filter(Boolean)));
 };
 
 interface BookViewProps {
@@ -411,7 +415,9 @@ const BookView = ({ modeSwitch, wishlistOnly = false }: BookViewProps) => {
       patchDetail(book.url, () => ({ error: msg }));
     }
     patchDetail(book.url, () => ({ detail, isLoading: false }));
-    const queries = getSearchQueries(book, detail);
+    const queries = await withTraditionalVariants(
+      withClassicAliases(getSearchQueries(book, detail))
+    );
     bookSourceList.forEach((source) => searchSource(book.url, source, queries));
   };
 
