@@ -78,6 +78,11 @@ const INVOKE_CHANNELS = new Set([
   "untar-file",
   "list-zip-file",
   "unzip-file",
+  "agent-chat",
+  "agent-roots",
+  "agent-dispose",
+  "agent-abort",
+  "agent-tool-result",
 ]);
 const SEND_CHANNELS = new Set([
   "reader-close-ready",
@@ -109,6 +114,7 @@ const EVENT_CHANNELS = new Set([
   "backup-progress",
   "restore-progress",
   "github-login-result",
+  "agent-event",
 ]);
 
 const assertChannel = (set, channel) => {
@@ -288,5 +294,12 @@ contextBridge.exposeInMainWorld("electronAPI", {
   shell: { openExternal: (url) => invoke("open-external", url) },
   clipboard: {
     readText: () => sendSync("clipboard-read-text-sync"),
+  },
+  agent: {
+    chat: (payload) => invoke("agent-chat", payload),
+    abort: (sessionId) => invoke("agent-abort", sessionId),
+    dispose: (sessionId) => invoke("agent-dispose", sessionId),
+    sendToolResult: (payload) => invoke("agent-tool-result", payload),
+    onEvent: (listener) => listen("agent-event", listener),
   },
 });

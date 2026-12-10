@@ -6,6 +6,8 @@ import Parser from "html-react-parser";
 import DOMPurify from "dompurify";
 import "./bookStore.css";
 import PaperStore from "./paperStore";
+import { RatingStars, StoreBookCard, StoreCover } from "./bookCard";
+import AiBookseller from "./aiBookseller";
 import { bookSourceList } from "../../constants/bookSourceList";
 import type { BookSource } from "../../constants/bookSourceList";
 import { useAppStore } from "../../store/useAppStore";
@@ -126,35 +128,8 @@ interface DetailState {
   downloadingHref: string;
 }
 
-const StoreCover = ({ src, title }: { src: string; title: string }) => {
-  const [isFailed, setIsFailed] = useState(false);
-  useEffect(() => setIsFailed(false), [src]);
-  if (!src || isFailed) {
-    return <div className="book-store-cover-placeholder">{title}</div>;
-  }
-  return (
-    <img
-      src={src}
-      alt=""
-      loading="lazy"
-      className="book-store-cover-img"
-      onError={() => setIsFailed(true)}
-    />
-  );
-};
 
-// 五星展示：按评分制换算成 0~5 颗星，按半星取整
-const RatingStars = ({ rating, max }: { rating: number; max: number }) => {
-  const percent = Math.round((rating * 10) / max) * 10;
-  return (
-    <span className="book-store-stars">
-      <span className="book-store-stars-fill" style={{ width: percent + "%" }}>
-        ★★★★★
-      </span>
-      ☆☆☆☆☆
-    </span>
-  );
-};
+
 
 const RatingLine = ({
   rating,
@@ -196,9 +171,17 @@ const getSearchQueries = (book: DoubanBook, detail: DoubanDetail) => {
 interface BookViewProps {
   modeSwitch?: ReactNode;
   wishlistOnly?: boolean;
+  /** AI 荐书点开的书：挂载后直接用书城的聚合检索面板打开 */
+  initialDetail?: { book: DoubanBook; sourceId: StoreSourceId } | null;
+  onInitialDetailOpened?: () => void;
 }
 
-const BookView = ({ modeSwitch, wishlistOnly = false }: BookViewProps) => {
+const BookView = ({
+  modeSwitch,
+  wishlistOnly = false,
+  initialDetail = null,
+  onInitialDetailOpened,
+}: BookViewProps) => {
   const wantedBooks = useAppStore((s) => s.manager.wantedBooks);
   const toggleWantedBook = useAppStore((s) => s.handleToggleWantedBook);
   const importBookFunc = useAppStore((s) => s.book.importBookFunc);
@@ -504,6 +487,14 @@ const BookView = ({ modeSwitch, wishlistOnly = false }: BookViewProps) => {
     if (!wishlistOnly) loadCategory(0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sourceId, wishlistOnly]);
+
+  // AI 荐书点开卡片：复用书城的聚合检索与下载面板，而不是跳到外部页面
+  useEffect(() => {
+    if (!initialDetail) return;
+    void openDetail(initialDetail.book, initialDetail.sourceId);
+    onInitialDetailOpened?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialDetail]);
 
   // 外文书单默认双语：翻译卡片书名，以及打开的详情里的书名和简介段落
   const isTranslating = !wishlistOnly && source.isForeign && isBilingual;
@@ -859,46 +850,13 @@ const BookView = ({ modeSwitch, wishlistOnly = false }: BookViewProps) => {
         {!isLoading && !error && books.length > 0 && (
           <div className="book-store-grid">
             {books.map((book) => (
-              <div
+              <StoreBookCard
                 key={book.sourceId + ":" + book.id}
-                className="book-store-card"
-                onClick={() => openDetail(book, book.sourceId)}
-              >
-                <div className="book-store-cover">
-                  <StoreCover src={book.coverUrl} title={book.title} />
-                </div>
-                <div className="book-store-card-title" title={book.title}>
-                  {book.title}
-                </div>
-                {getTrans(book.title) && (
-                  <div
-                    className="book-store-card-trans"
-                    title={getTrans(book.title)}
-                  >
-                    {getTrans(book.title)}
-                  </div>
-                )}
-                <div className="book-store-card-author" title={book.abstract}>
-                  {book.abstract}
-                </div>
-                <div className="book-store-card-rating">
-                  {book.rating !== null ? (
-                    <>
-                      <RatingStars
-                        rating={book.rating}
-                        max={STORE_SOURCES[book.sourceId].ratingMax}
-                      />
-                      <span className="book-store-rating-value">
-                        {book.rating.toFixed(1)}
-                      </span>
-                    </>
-                  ) : (
-                    <span className="book-store-rating is-empty">
-                      {t("Not enough ratings")}
-                    </span>
-                  )}
-                </div>
-              </div>
+                book={book}
+                ratingMax={STORE_SOURCES[book.sourceId].ratingMax}
+                transTitle={getTrans(book.title)}
+                onOpen={() => openDetail(book, book.sourceId)}
+              />
             ))}
           </div>
         )}
@@ -909,30 +867,47 @@ const BookView = ({ modeSwitch, wishlistOnly = false }: BookViewProps) => {
   );
 };
 
-type StoreMode = "books" | "papers";
+type StoreMode = "books" | "papers" | "ai";
 
 export const WantToReadShelf = () => <BookView wishlistOnly />;
 
 const BookStore = () => {
   const [mode, setMode] = useState<StoreMode>("books");
+  // AI 荐书点开的书交给书城视图打开：先跳到书城，挂载后打开聚合检索面板
+  const [pendingDetail, setPendingDetail] = useState<{
+    book: DoubanBook;
+    sourceId: StoreSourceId;
+  } | null>(null);
+  const openRecommended = (book: DoubanBook, sourceId: StoreSourceId) => {
+    setPendingDetail({ book, sourceId });
+    setMode("books");
+  };
   const modeSwitch = (
     <div className="book-store-mode-switch">
-      {(["books", "papers"] as StoreMode[]).map((m) => (
+      {(["books", "papers", "ai"] as StoreMode[]).map((m) => (
         <span
           key={m}
           className={"book-store-mode" + (mode === m ? " is-active" : "")}
           onClick={() => setMode(m)}
         >
-          <Trans>{m === "books" ? "Store books" : "Papers"}</Trans>
+          <Trans>
+            {m === "books" ? "Store books" : m === "papers" ? "Papers" : "AI recommends"}
+          </Trans>
         </span>
       ))}
     </div>
   );
-  // 两个视图各自维护列表状态，切换时卸载即可，不必常驻
+  // 每个视图各自维护列表状态，切换时卸载即可，不必常驻
   return mode === "books" ? (
-    <BookView modeSwitch={modeSwitch} />
-  ) : (
+    <BookView
+      modeSwitch={modeSwitch}
+      initialDetail={pendingDetail}
+      onInitialDetailOpened={() => setPendingDetail(null)}
+    />
+  ) : mode === "papers" ? (
     <PaperStore modeSwitch={modeSwitch} />
+  ) : (
+    <AiBookseller modeSwitch={modeSwitch} onOpenBook={openRecommended} />
   );
 };
 

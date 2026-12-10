@@ -50,6 +50,29 @@ interface ElectronAPI {
   crypto: { md5(data: ArrayBuffer | ArrayBufferView): string; partialMd5(path: string): Promise<string>; fileMd5(path: string): Promise<string> };
   shell: { openExternal(url: string): Promise<void> };
   clipboard: { readText(): string };
+  agent: {
+    chat(payload: {
+      sessionId: string;
+      backend: import("./utils/agent/types").AgentBackend;
+      profileText: string;
+      grants: {
+        roots?: Record<string, string>;
+        browser?: boolean;
+        clipboard?: boolean;
+      };
+      message?: string;
+      showThinking?: boolean;
+      resume?: boolean;
+    }): Promise<{ ok: boolean; error?: string; code?: import("./utils/agent/types").AgentErrorCode }>;
+    abort(sessionId: string): Promise<{ ok: boolean }>;
+    dispose(sessionId: string): Promise<{ ok: boolean }>;
+    sendToolResult(
+      payload: import("./utils/agent/types").AgentToolResponse
+    ): Promise<{ ok: boolean; error?: string }>;
+    onEvent(
+      listener: (event: import("./utils/agent/types").AgentChannelEvent) => void
+    ): () => void;
+  };
 }
 
 interface VexDialogData {

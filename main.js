@@ -53,6 +53,15 @@ const fsExtra = require("fs-extra");
 const nodeCrypto = require("crypto");
 const yauzl = require("yauzl");
 const tarStream = require("tar-stream");
+// AI 荐书 agent 宿主（工具只做本地受限读取，实现见 src/utils/main/bookAgent）
+function getBookAgent() {
+  try {
+    return require("./src/utils/main/bookAgent/host");
+  } catch (error) {
+    log.error("book agent unavailable", error?.message || error);
+    return null;
+  }
+}
 const {
   normalizeArchiveEntryName,
   ensureEntryInside,
@@ -1941,6 +1950,71 @@ const createMainWin = () => {
     const file = log.transports.file.getFile();
     shell.showItemInFolder(file.path);
     return "pong";
+  });
+  // AI 荐书：默认读取 macOS 常用目录，不再让用户挑目录
+  ipcMain.handle("agent-roots", async () => {
+    const home = os.homedir();
+    return ["Documents", "Downloads", "Desktop", "Books", "Calibre Library"]
+      .map((name) => path.join(home, name))
+      .filter((dir) => {
+        try {
+          return fs.statSync(dir).isDirectory();
+        } catch {
+          return false;
+        }
+      })
+      .map((dir, index) => ({
+        id: `root-${index + 1}`,
+        path: dir,
+        label: path.basename(dir),
+      }));
+  });
+  // 书城 AI 荐书：一轮对话。事件通过 agent-event 推回渲染端。
+  ipcMain.handle("agent-chat", async (event, config) => {
+    const agent = getBookAgent();
+    if (!agent) return { ok: false, error: "agent-unavailable" };
+    const { sessionId, backend, profileText, grants, message, showThinking, resume } =
+      config || {};
+    const emit = (payload) => {
+      if (event.sender.isDestroyed()) return;
+      event.sender.send("agent-event", payload);
+    };
+    try {
+      return await agent.runTurn({
+        sessionId,
+        backend,
+        profileText,
+        grants,
+        message,
+        showThinking,
+        resume,
+        emit,
+      });
+    } catch (error) {
+      const messageText = error?.message || String(error);
+      log.error("agent-chat failed", messageText);
+      emit({ type: "error", sessionId, message: messageText });
+      return { ok: false, error: messageText };
+    }
+  });
+  ipcMain.handle("agent-dispose", async (event, sessionId) => {
+    const agent = getBookAgent();
+    if (agent && typeof sessionId === "string") agent.disposeSession(sessionId);
+    return { ok: true };
+  });
+  ipcMain.handle("agent-abort", async (event, sessionId) => {
+    const agent = getBookAgent();
+    if (!agent || typeof sessionId !== "string") return { ok: false };
+    return { ok: agent.abortTurn(sessionId) };
+  });
+  // 渲染端执行完工具（书源检索、本地书库查询）后回填结果
+  ipcMain.handle("agent-tool-result", async (event, payload) => {
+    const agent = getBookAgent();
+    if (!agent || !payload || typeof payload.requestId !== "string") {
+      return { ok: false, error: "agent-unavailable" };
+    }
+    const accepted = agent.resolveToolRequest(payload.requestId, payload);
+    return { ok: accepted };
   });
 
   ipcMain.on("user-data", (event, arg) => {
